@@ -1,4 +1,4 @@
-import {call} from '../coordinator/local.js?v=2';
+import {call} from '../coordinator/local.js?v=2.1';
 const $=id=>document.getElementById(id);
 function entry(title,detail,status,good=false){
   const li=document.createElement('div');li.className='entry';
@@ -34,13 +34,30 @@ function render(s){
   }),'No products manufactured yet.');
   list('events',s.events.slice(-12).reverse().map(e=>entry(e.type,e.detail,new Date(e.at).toLocaleTimeString())),'The shift log is empty.');
 }
-let busy=false;
+let busy=false,lastGood=null,pending=null;
+function controls(){
+  const full=!lastGood||lastGood.orders.length>=200;
+  const primeFull=full||lastGood.orders.filter(o=>o.kind==='production').length>=50;
+  $('create').disabled=full;$('createPrime').disabled=primeFull;
+  $('create').title=full&&lastGood?'Local ledger capacity: 200 orders':'';
+  $('createPrime').title=primeFull&&lastGood?'Local ledger capacity: 50 prime orders / 200 total':'';
+}
 async function refresh(command={type:'snapshot'}){
-  if(busy)return;busy=true;$('create').disabled=true;$('createPrime').disabled=true;
-  try{const {state,result}=await call(command);render(state);if(result)$(command.type==='createPrimeOrder'?'primeFeedback':'feedback').textContent='Queued '+result;$('create').disabled=state.orders.length>=200;$('createPrime').disabled=state.orders.length>=200||state.orders.filter(o=>o.kind==='production').length>=50;}
-  catch(e){$(command.type==='createPrimeOrder'?'primeFeedback':'feedback').textContent='Coordinator: '+e.message;}
-  finally{busy=false;}
+  if(busy){if(command.type!=='snapshot'&&!pending){pending=command;$('create').disabled=true;$('createPrime').disabled=true;}return;}
+  busy=true;
+  if(command.type!=='snapshot'){$('create').disabled=true;$('createPrime').disabled=true;}
+  try{
+    const {state,result}=await call(command);render(state);lastGood=state;controls();
+    const primes=state.orders.filter(o=>o.kind==='production').length;
+    $('connection').textContent='Ledger connected · '+state.orders.length+'/200 orders · '+primes+'/50 prime orders';
+    if(result)$(command.type==='createPrimeOrder'?'primeFeedback':'feedback').textContent='Queued '+result;
+  }catch(e){
+    lastGood=null;controls();
+    $('connection').textContent='Ledger unavailable: '+(e.message||e.name)+'. Retrying automatically; close other Factory tabs if this persists.';
+    if(command.type!=='snapshot')$('primeFeedback').textContent='Order not confirmed. Check the queue before retrying.';
+  }finally{busy=false;if(pending){const next=pending;pending=null;refresh(next);}}
 }
 $('create').onclick=()=>refresh({type:'createTestOrder'});
 $('createPrime').onclick=()=>{if(!$('limit').reportValidity())return;refresh({type:'createPrimeOrder',limit:Number($('limit').value)})};
-refresh();setInterval(refresh,1500);
+refresh();setInterval(()=>{if(!document.hidden)refresh()},2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

@@ -28,3 +28,8 @@
 ### Published production commissioning
 - Live Chrome migrated the previous station and retained both test receipts. One prime worker clocked in once and autonomously delivered product-29 (5,133 primes through 50,000) and product-37 (1,229 primes through 10,000), with no manual worker steps between orders. Final state after clock-out and HQ reload: 0 workers online, 0 queued, 0 claims, 2 real products and 2 test receipts. Counts match known prime counts.
 - The live UI included JSON download controls; export file contents were not independently downloaded/tested. Desktop rendering was inspected. Added a version query to stylesheet links after observing stale cached styling; this cache-busting change is not a fresh UI test. Mobile and cross-device production remain unverified.
+
+### 002.1 — Storage resilience
+- Operator reported dim order controls and missing earlier receipts on mobile; desktop reproduction loaded existing products and test receipts. Exact mobile cause remains unconfirmed.
+- Kept IndexedDB name, version, and protocol schema unchanged. Idle snapshots are read-only except initialization, migration, or expiry; transactions have bounded timeouts and connection reopen; no write command is automatically replayed. Visible status reports errors, capacity, and app module load failures. Idle tabs poll less frequently; HQ refreshes on foregrounding.
+- All twelve protocol tests passed. Mobile retest pending.

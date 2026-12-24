@@ -1,9 +1,9 @@
-import {call,newWorkerId} from '../coordinator/local.js?v=2';
-import {TEST_BLUEPRINT,TEST_MACHINE} from '../coordinator/protocol.js?v=2';
-import {PRIME_MACHINE,startCheckpoint,advance} from '../machines/prime.js?v=2';
+import {call,newWorkerId} from '../coordinator/local.js?v=2.1';
+import {TEST_BLUEPRINT,TEST_MACHINE} from '../coordinator/protocol.js?v=2.1';
+import {PRIME_MACHINE,startCheckpoint,advance} from '../machines/prime.js?v=2.1';
 const $=id=>document.getElementById(id),workerId=newWorkerId();
 const prime=new URLSearchParams(location.search).get('machine')==='prime',machineId=prime?PRIME_MACHINE.id:TEST_MACHINE.id;
-let active=false,order=null,busy=false,lastBeat=0,ready=false,paused=false,queued=0;
+let active=false,order=null,busy=false,lastBeat=0,ready=false,paused=false,queued=0,lastPoll=0;
 $('machineLabel').textContent=prime?'PRIME':'TEST';
 $('modeTitle').textContent=prime?'Prime foundry · automatic':'Protocol fixture · manual';
 $('modeDetail').textContent=prime?'Clock in once. This worker claims, computes, inspects and delivers queued prime orders automatically while the browser can run.':'Manual test orders only. No production output.';
@@ -27,12 +27,12 @@ function render(s){
 async function run(command={type:'snapshot'}){
   if(busy)return;
   busy=true;$('action').disabled=true;$('out').disabled=true;
-  try{const {state,result}=await call(command);ready=true;render(state);
+  try{const {state,result}=await call(command);lastPoll=Date.now();ready=true;render(state);$('connection').textContent='Ledger connected · '+state.station.id;
     if(['register','heartbeat'].includes(command.type))lastBeat=Date.now();
     if(command.type==='deliver')$('feedback').textContent='Delivered '+result+(prime?' (verified product).':' (test only).');
     else if(!['snapshot','heartbeat','checkpoint'].includes(command.type))$('feedback').textContent='';
   }catch(e){
-    $('feedback').textContent=e.message;
+    $('feedback').textContent=e.message;$('connection').textContent='Coordinator: '+(e.message||e.name);
     // An ordinary empty-queue race isn't a machine fault.
     if(prime&&!/No queued|Clock in first|Lease lost/.test(e.message))paused=true;
     try{const {state}=await call();ready=true;render(state);}catch{ready=false;}
@@ -50,8 +50,8 @@ $('out').onclick=()=>{paused=false;run({type:'clockOut',workerId})};
 async function tick(){
   if(busy)return;
   if(active&&Date.now()-lastBeat>=5000)return run({type:'heartbeat',workerId});
-  if(!prime||!active||paused)return run();
-  if(!order)return queued?run({type:'claim',workerId}):run();
+  if(!prime||!active||paused)return Date.now()-lastPoll>=1500?run():undefined;
+  if(!order)return queued?run({type:'claim',workerId}):Date.now()-lastPoll>=1500?run():undefined;
   if(order.status==='inspected')return run(own('deliver'));
   const cp=order.checkpoint||startCheckpoint();
   if(cp.next===order.limit+1)return run(own('inspect'));
