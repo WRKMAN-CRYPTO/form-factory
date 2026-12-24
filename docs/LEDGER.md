@@ -8,3 +8,8 @@
 - Decision: session heartbeats and attempt-specific claim fencing; preserve checkpoints across release/expiry.
 - Production output: zero. First machine remains uninstalled.
 - Verification: all six Node protocol tests passed, including exclusive claims, inspection gating, exactly-once receipt delivery, fencing and checkpoint recovery. Chromium integration test could not launch locally: the executable wrapper is installed but its binary is missing. Browser test retained for a suitable environment.
+
+### Published browser commissioning
+- Verified the deployed explicit index.html and worker terminal in Chrome. Two worker sessions clocked in to the same station; simultaneous claim requests resulted in one claim and one rejection (`No queued test order`).
+- Delivered receipt-8, reloaded Headquarters, and observed the persisted delivered order and receipt. Queued a second order, saved a checkpoint, released it by clocking out, reclaimed it under a second worker (attempt 2, checkpoint retained), and delivered receipt-19. Final observed counts: 0 online, 0 queued, 0 claims, 2 test receipts. These records exist only in the test browser.
+- Visually inspected both live rendered interfaces at desktop size. The mobile CSS is implemented but the mobile-sized browser integration run remains unverified because local Chromium is missing its binary. The Pages root still served the earlier README during rollout; explicit `/index.html` served the verified interface.
