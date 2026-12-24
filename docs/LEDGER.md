@@ -33,3 +33,9 @@
 - Operator reported dim order controls and missing earlier receipts on mobile; desktop reproduction loaded existing products and test receipts. Exact mobile cause remains unconfirmed.
 - Kept IndexedDB name, version, and protocol schema unchanged. Idle snapshots are read-only except initialization, migration, or expiry; transactions have bounded timeouts and connection reopen; no write command is automatically replayed. Visible status reports errors, capacity, and app module load failures. Idle tabs poll less frequently; HQ refreshes on foregrounding.
 - All twelve protocol tests passed. Mobile retest pending.
+
+### 002.1 mobile retest
+- Operator iPhone recording confirmed ledger connected, old orders survived, work advanced from 4% to 78% and delivered a 100,000-limit order; production count increased from five to six. Exact original mobile failure remains unconfirmed.
+
+## 2026-12-24 · FACTORY-003
+- Dedicated Neon project form-factory; Atelier untouched. Vercel HTTPS API, server-owned time, atomic revision CAS, role-separated codes, station credentials, bounded retries. Local 002.1 preserved. 14 local tests passed. Live API commissioning verified a two-station claim race, release and checkpoint recovery, independent acceptance, exactly-once delivery of 1,229 primes and product download. One commissioning product retained. Physical-device test pending. See [NETWORK-003](NETWORK-003.md).
