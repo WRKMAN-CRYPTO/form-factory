@@ -24,3 +24,7 @@
 - Protocol v2 migrates v1 state in place; existing test records remain distinguishable from production. Old tabs must reload.
 - Twelve Node tests passed: prior six commissioning tests plus six production tests. Known output: 9,592 primes through 100,000, last prime 99,991; corrupted artifacts rejected; checkpointed work recovered under a second claim; migration preserves old records.
 - Same-browser only; no remote backend, no AI, no paid services. Mobile production and multiple physical devices not yet verified.
+
+### Published production commissioning
+- Live Chrome migrated the previous station and retained both test receipts. One prime worker clocked in once and autonomously delivered product-29 (5,133 primes through 50,000) and product-37 (1,229 primes through 10,000), with no manual worker steps between orders. Final state after clock-out and HQ reload: 0 workers online, 0 queued, 0 claims, 2 real products and 2 test receipts. Counts match known prime counts.
+- The live UI included JSON download controls; export file contents were not independently downloaded/tested. Desktop rendering was inspected. Added a version query to stylesheet links after observing stale cached styling; this cache-busting change is not a fresh UI test. Mobile and cross-device production remain unverified.
