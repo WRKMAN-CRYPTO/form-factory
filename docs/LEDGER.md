@@ -18,3 +18,9 @@
 - Observed a complete additional test order on the operator's iPhone, from queued order through worker claim, checkpoint, inspection, delivery and clock-out. Headquarters advanced from 2 to 3 test receipts; final counts were 0 online, 0 queued, 0 active claims, 3 test receipts. An earlier delivered order also displayed attempt 2 with checkpoint saved.
 - Both portrait interfaces rendered legibly in the recording, and the controls were usable. This is evidence of one real mobile browser workflow, not a cross-device test or an exhaustive mobile layout audit.
 - UX observation: the operator must scroll substantially and switch browser tabs for manual test actions; a production worker should eventually handle its permitted cycle unattended, with headquarters focused on monitoring and exceptions.
+
+## 2026-12-24 · FACTORY-002 — Prime foundry
+- Installed the first deterministic machine, a bounded prime-list cartridge. Automatic worker cycle, numeric checkpoints, complete independent sieve acceptance, exact-once product receipt and JSON export. Manual fixture retained.
+- Protocol v2 migrates v1 state in place; existing test records remain distinguishable from production. Old tabs must reload.
+- Twelve Node tests passed: prior six commissioning tests plus six production tests. Known output: 9,592 primes through 100,000, last prime 99,991; corrupted artifacts rejected; checkpointed work recovered under a second claim; migration preserves old records.
+- Same-browser only; no remote backend, no AI, no paid services. Mobile production and multiple physical devices not yet verified.

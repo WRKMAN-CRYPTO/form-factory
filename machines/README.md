@@ -1,3 +1,6 @@
 # Machine cartridges
 
-No production cartridges installed. The fixed protocol fixture is coordinator test metadata, not a machine. Future cartridges should carry an ID, version, bounded execution contract, inputs, checkpoint format, deterministic acceptance criteria and artifact provenance.
+- **Prime foundry** (`prime-v1`, `primes-inclusive-v1`): bounded deterministic trial division; 100–100,000 inclusive limit; checkpoint cursor and prime prefix; independent sieve inspection; downloadable JSON.
+- **Protocol fixture**: manually operated test only, retained for commissioning.
+
+Future cartridges should carry an ID, version, bounded execution contract, inputs, checkpoint format, deterministic acceptance criteria and artifact provenance.

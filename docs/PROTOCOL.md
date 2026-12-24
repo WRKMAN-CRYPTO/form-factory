@@ -19,3 +19,12 @@ Order: queued → claimed → manufacturing (checkpoint) → inspected → deliv
 The worker manually advances the test fixture; there is no background manufacturing. A closed/throttled worker stops renewing; the next coordinator transaction reaps expired claims. Event IDs are monotonically increasing within the local ledger. The mock uses local time and browser storage, so it does not protect against a malicious client or the local system clock changing. The test fixture accepts only the literal FORM-001 HANDSHAKE; it proves transition handling, not independent verification of a real artifact.
 
 A network adapter will eventually replace local.js, using authoritative server timestamps, transactions, identity, command validation and durable artifact storage. Cross-device access, recovery on power loss beyond the guarantees of IndexedDB, and production security are not claims of 001.
+
+## Protocol v2 (FACTORY-002)
+Version 1 data is migrated additively, preserving the station, workers, orders, events and test receipts. Old loaded v1 scripts reject the v2 state; reload old tabs. The storage database name stays unchanged.
+
+- `register`: optional machineId (defaults to protocol-fixture for backward compatibility). Claims are machine-specific.
+- `createPrimeOrder`: integer limit 100–100000, range [2, limit].
+- `checkpoint`: for production, sends {next, primes, computeMs}. Cursor advances by at most 5,000; prior prefix stays unchanged. The worker uses 2,000-candidate chunks. Reclaims resume at the persisted cursor. The coordinator rejects malformed or regressed checkpoints.
+- `inspect`: for production, require complete cursor and exact equality to the independent sieve result, including ordering, completeness and no composites.
+- `deliver`: writes one production record with artifact {format, from, to, primes}, count, provenance and reported computeMs. Same-claim retries are idempotent; test receipts remain distinct.

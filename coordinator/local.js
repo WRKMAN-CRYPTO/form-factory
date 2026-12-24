@@ -1,4 +1,4 @@
-import {initialState,transition} from './protocol.js';
+import {initialState,transition} from './protocol.js?v=2';
 // Every command is serialized by one IndexedDB readwrite transaction. Tabs share this mock;
 // different browsers/devices do not. No backend or network requests are involved.
 export const mode='LOCAL MOCK';

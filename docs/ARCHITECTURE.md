@@ -24,3 +24,8 @@ A real coordinator must enforce authentication, station identity, server-owned t
 
 ## Next gate
 Install one boring deterministic prime-number machine. Verify deterministic output locally, then introduce a minimal network coordinator and verify exclusivity on two physical devices before committing to production infrastructure. No production throughput until this gate passes.
+
+## 002: local manufacturing
+The first machine is Prime foundry, a deterministic, bounded cartridge. Workers select a machine when registering; the coordinator assigns only matching orders. The worker advances up to 2,000 candidates per tick using trial division; inspection checks the entire list against a separate sieve. The accepted artifact includes every prime in the inclusive range and its count, machine/blueprint versions, order, claim attempt, worker and station identity. Compute time is a worker-reported local measurement, not independently verified.
+
+The same browser storage remains authoritative only locally. This UI is not a hostile-client security boundary, nor a guarantee that a sleeping device will continue working. A paused worker retains its claim until clock-out or expiry; its numerical checkpoint resumes under the next claim. A corrupted checkpoint fails inspection and requires operator intervention; no automatic repair is implemented. Storage is bounded to 200 orders total and 50 production orders in this commissioning build.
