@@ -22,6 +22,9 @@ Queue an inclusive range (2 to an upper limit from 100 to 100,000) at Headquarte
 
 The manual test fixture remains available at the original worker URL. Local data migrates from protocol v1 to v2 without deleting orders or receipts. Reload old tabs before working. No cross-device coordinator yet. Browser suspension may interrupt work; a new worker can resume a saved checkpoint after lease expiry.
 
-## FACTORY-003 — network commissioning
-[Network Headquarters](https://form-factory-five.vercel.app/network/index.html) · [Network prime station](https://form-factory-five.vercel.app/network/worker/?machine=prime) · [Commissioning notes](docs/NETWORK-003.md).
-The local Pages version remains unchanged. Network pilot uses a dedicated Neon database and Vercel API. Access codes are supplied privately.
+## FACTORY-004 — Grass nursery (network)
+
+- [Network Headquarters](https://form-factory-five.vercel.app/network/index.html)
+- [Grass worker](https://form-factory-five.vercel.app/network/worker/?machine=grass)
+
+One shipment order contains 1–20 uniquely seeded colonies, 40–900 tufts per colony, using approved Work Room bloodlines 007, 003, 016. Workers checkpoint in two-colony batches, the coordinator independently regenerates the expected placement manifests, and verified shipments appear on the grass shelf. Inspect each colony in the separate read-only 3D viewer or download fully expanded layout JSON. No intelligence/model inference, no imported art or external service beyond the existing coordinator. Existing Prime and test machines remain available.

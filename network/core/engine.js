@@ -1,7 +1,9 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
 import {initialState,transition} from '../../coordinator/protocol.js';
+import {GRASS_MACHINE,GRASS_BLUEPRINT} from '../../machines/grass.js';
 export const MAX_ORDERS=20,MAX_WORKERS=32;
-export const seed=()=>{const s=initialState('FORM-003');s.station.name='Network factory';return s};
+function installGrass(s){if(s.machines.some(m=>m.id===GRASS_MACHINE.id))return false;s.machines.push({...GRASS_MACHINE});s.blueprints.push({...GRASS_BLUEPRINT});return true}
+export const seed=()=>{const s=initialState('FORM-003');s.station.name='Network factory';installGrass(s);return s};
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 export function equal(a,b){return typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b))}
 export function stationId(secret){if(!/^[a-f0-9]{64}$/.test(secret||''))fail('Invalid station enrollment',401);return 'S-'+createHash('sha256').update(secret).digest('hex').slice(0,24)}
@@ -13,9 +15,10 @@ export function authorize(auth,keys,station){
 }
 export function apply(state,command,actor,now){
  const s=structuredClone(state),cmd=structuredClone(command);
+ const installed=installGrass(s);
  if(!cmd||typeof cmd.type!=='string')fail('Command required');
  if(actor.role==='operator'){
-  if(!['snapshot','createTestOrder','createPrimeOrder'].includes(cmd.type))fail('Operator command required',403);
+  if(!['snapshot','createTestOrder','createPrimeOrder','createGrassOrder'].includes(cmd.type))fail('Operator command required',403);
   if(cmd.type!=='snapshot'&&s.orders.length>=MAX_ORDERS)fail('Commissioning ledger full (20 orders)');
  }else{
   if(!['snapshot','register','heartbeat','clockOut','claim','checkpoint','inspect','deliver'].includes(cmd.type))fail('Worker command required',403);
@@ -30,13 +33,13 @@ export function apply(state,command,actor,now){
  if(cmd.type==='register')s.workers.find(w=>w.id===cmd.workerId).stationId=actor.stationId;
  if(cmd.type==='deliver'&&result){const product=s.products.find(p=>p.id===result);product.stationId=actor.stationId}
  s.events=s.events.slice(-100);
- return {state:s,result,changed:cmd.type!=='snapshot'||state.next!==s.next};
+ return {state:s,result,changed:installed||cmd.type!=='snapshot'||state.next!==s.next};
 }
 export function projection(s,actor,workerId){
  const view={...s,events:actor.role==='operator'?s.events.slice(-12):[],products:[]};
  if(actor.role==='operator'){
-  view.orders=s.orders.map(o=>({...o,checkpoint:o.checkpoint?{...o.checkpoint,primes:undefined}:null,lease:o.lease?{workerId:o.lease.workerId,until:o.lease.until}:null}));
-  view.products=s.products.map(p=>({...p,claimToken:undefined,artifact:p.artifact?{format:p.artifact.format,from:p.artifact.from,to:p.artifact.to}:undefined}));
+  view.orders=s.orders.map(o=>({...o,checkpoint:o.checkpoint?{...o.checkpoint,primes:undefined,colonies:undefined}:null,lease:o.lease?{workerId:o.lease.workerId,until:o.lease.until}:null}));
+  view.products=s.products.map(p=>({...p,claimToken:undefined,artifact:p.artifact?{format:p.artifact.format,from:p.artifact.from,to:p.artifact.to,quantity:p.artifact.quantity,tufts:p.artifact.tufts,seed:p.artifact.seed}:undefined}));
  }else{
   view.station={id:actor.stationId,name:'Network station'};
   view.workers=s.workers.filter(w=>w.id===workerId&&w.stationId===actor.stationId);
