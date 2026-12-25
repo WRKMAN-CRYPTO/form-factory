@@ -28,3 +28,9 @@ The manual test fixture remains available at the original worker URL. Local data
 - [Grass worker](https://form-factory-five.vercel.app/network/worker/?machine=grass)
 
 One shipment order contains 1–20 uniquely seeded colonies, 40–900 tufts per colony, using approved Work Room bloodlines 007, 003, 016. Workers checkpoint in two-colony batches, the coordinator independently regenerates the expected placement manifests, and verified shipments appear on the grass shelf. Inspect each colony in the separate read-only 3D viewer or download fully expanded layout JSON. No intelligence/model inference, no imported art or external service beyond the existing coordinator. Existing Prime and test machines remain available.
+
+## FACTORY-005 — Tree nursery (network)
+
+Three order recipes, one manufacturing workflow. [Headquarters](https://form-factory-five.vercel.app/network/index.html) · [Broadleaf worker](https://form-factory-five.vercel.app/network/worker/?machine=broadleaf) · [Conifer worker](https://form-factory-five.vercel.app/network/worker/?machine=conifer) · [Palm worker](https://form-factory-five.vercel.app/network/worker/?machine=palm).
+
+Each order makes 1–20 seeded descendants (default 20) of its preserved Work Room parent, with 15% genome mutation and fixed recursive depth. Workers use the same bounded checkpoint, lease, independent regeneration and delivery path as grass. Inspect individual delivered forms, toggle foliage and export the full FORM recipe/OBJ/MTL. See [005](docs/NETWORK-005.md).

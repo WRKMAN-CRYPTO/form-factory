@@ -1,6 +1,6 @@
 // FACTORY-002: deterministic state transitions; bounded prime artifact validation.
 import {PRIME_MACHINE,PRIME_BLUEPRINT,validLimit,startCheckpoint,verifyPrimeList} from "../machines/prime.js?v=2.1";
-import {GRASS_MACHINE,GRASS_BLUEPRINT,validGrass,grassStart,validGrassCheckpoint,verifyGrass,grassArtifact} from "../machines/grass.js";
+import {cartridge} from "../machines/production.js";
 export const VERSION = 2;
 export const LEASE_MS = 30000;
 export const TEST_MACHINE = Object.freeze({id:'protocol-fixture',name:'Protocol fixture',kind:'test',version:1});
@@ -75,27 +75,30 @@ export function transition(s,command,now=Date.now()) {
       const o={id:'prime-'+s.next++,kind:'production',machineId:PRIME_MACHINE.id,machineVersion:1,blueprintId:PRIME_BLUEPRINT.id,blueprintVersion:1,limit:command.limit,status:'queued',attempts:0,checkpoint:null,lease:null,receipt:null,createdAt:now};
       s.orders.push(o);record(s,now,'order.queued',o.id);return o.id;
     }
-    case 'createGrassOrder':{
-      demand(s.machines.some(m=>m.id===GRASS_MACHINE.id),'Grass machine not installed');
-      demand(validGrass(command.quantity,command.tufts),'Grass order: 1–20 colonies, 40–900 tufts each');
+    case 'createGrassOrder':
+    case 'createTreeOrder':{
+      const c=cartridge(type==='createGrassOrder'?'grass-v1':command.family+'-v1');
+      demand(c&&s.machines.some(m=>m.id===c.machine.id)&&(type==='createGrassOrder'||c.machine.family),'Production recipe not installed');
+      demand(c.valid(command),c.error);
       demand(s.orders.length<200,'Local ledger capacity reached');
-      const id=s.next++,o={id:'grass-'+id,kind:'production',machineId:GRASS_MACHINE.id,machineVersion:1,blueprintId:GRASS_BLUEPRINT.id,blueprintVersion:1,quantity:command.quantity,tufts:command.tufts,seed:Math.imul(id,0x85ebca6b)>>>0,status:'queued',attempts:0,checkpoint:null,lease:null,receipt:null,createdAt:now};
+      const id=s.next++,o={id:c.machine.id.replace('-v1','')+'-'+id,kind:'production',machineId:c.machine.id,machineVersion:c.machine.version,blueprintId:c.blueprint.id,blueprintVersion:c.blueprint.version,...c.fields(command),seed:Math.imul(id,0x85ebca6b)>>>0,status:'queued',attempts:0,checkpoint:null,lease:null,receipt:null,createdAt:now};
       s.orders.push(o);record(s,now,'order.queued',o.id);return o.id;
     }
     case 'claim':{
       const w=worker();
       demand(!s.orders.some(o=>o.lease?.workerId===w.id),'One order per worker');
-      const o=s.orders.find(o=>o.status==='queued'&&o.machineId===(w.machineId||TEST_MACHINE.id));demand(o,'No queued '+(w.machineId===GRASS_MACHINE.id?'grass':w.machineId===PRIME_MACHINE.id?'prime':'test')+' order');
+      const o=s.orders.find(o=>o.status==='queued'&&o.machineId===(w.machineId||TEST_MACHINE.id));demand(o,'No queued '+(cartridge(w.machineId)?w.machineId.replace('-v1',''):w.machineId===PRIME_MACHINE.id?'prime':'test')+' order');
       o.attempts++;o.status=o.kind==='production'&&o.checkpoint?'manufacturing':'claimed';o.lease={workerId:w.id,token:o.id+':'+o.attempts,until:now+LEASE_MS};w.lastSeen=now;
       record(s,now,'order.claimed',o.id+' · '+w.id);return o.id;
     }
     case 'checkpoint':{
       const o=own();demand(o.status==='claimed'||o.status==='manufacturing','Checkpoint unavailable in this state');
-      if(o.machineId===GRASS_MACHINE.id){
-        const cp=command.checkpoint,prev=o.checkpoint||grassStart();
-        demand(validGrassCheckpoint(cp,prev,o),'Invalid grass checkpoint or colony manifest');
-        o.checkpoint={next:cp.next,colonies:structuredClone(cp.colonies),computeMs:cp.computeMs,at:now};
-        o.status='manufacturing';record(s,now,'order.checkpoint',o.id+' · '+cp.next+'/'+o.quantity+' colonies');
+      const c=cartridge(o.machineId);
+      if(c){
+        const cp=command.checkpoint,prev=o.checkpoint||c.start();
+        demand(c.validCheckpoint(cp,prev,o),'Invalid '+o.machineId.replace('-v1','')+' checkpoint or shipment manifest');
+        o.checkpoint={next:cp.next,[c.field]:structuredClone(cp[c.field]),computeMs:cp.computeMs,at:now};
+        o.status='manufacturing';record(s,now,'order.checkpoint',o.id+' · '+cp.next+'/'+o.quantity+' '+c.unit);
       }else if(o.kind==='production'){
         const cp=command.checkpoint,prev=o.checkpoint||startCheckpoint();
         demand(cp&&Number.isInteger(cp.next)&&cp.next>prev.next&&cp.next<=Math.min(o.limit+1,prev.next+5000),'Invalid checkpoint cursor');
@@ -110,9 +113,10 @@ export function transition(s,command,now=Date.now()) {
     }
     case 'inspect':{
       const o=own();demand(o.status==='manufacturing'&&o.checkpoint,'Checkpoint first');
-      if(o.machineId===GRASS_MACHINE.id){
-        demand(verifyGrass(o.checkpoint,o),'Inspection rejected: incomplete or incorrect grass shipment');
-        o.receipt='GRASS COLONIES VERIFIED';
+      const c=cartridge(o.machineId);
+      if(c){
+        demand(c.verify(o.checkpoint,o),'Inspection rejected: incomplete or incorrect shipment');
+        o.receipt=c.receipt;
       }else if(o.kind==='production'){
         demand(o.checkpoint.next===o.limit+1&&verifyPrimeList(o.checkpoint.primes,o.limit),'Inspection rejected: incomplete or incorrect prime artifact');
         o.receipt='PRIMES VERIFIED';
@@ -123,10 +127,10 @@ export function transition(s,command,now=Date.now()) {
       // Idempotent for the same accepted lease, even after the lease was removed.
       const previous=s.products.find(p=>p.orderId===orderId);
       if(previous){demand(previous.workerId===workerId&&previous.claimToken===token,'Order already delivered by another claim');return previous.id;}
-      const o=own();demand(o.status==='inspected'&&o.receipt===(o.machineId===GRASS_MACHINE.id?'GRASS COLONIES VERIFIED':o.kind==='production'?'PRIMES VERIFIED':TEST_BLUEPRINT.expected),'Inspection required');
+      const o=own(),c=cartridge(o.machineId);demand(o.status==='inspected'&&o.receipt===(c?c.receipt:o.kind==='production'?'PRIMES VERIFIED':TEST_BLUEPRINT.expected),'Inspection required');
       const p={id:(o.kind==='production'?'product-':'receipt-')+s.next++,kind:o.kind,orderId:o.id,stationId:s.station.id,workerId,claimToken:token,machineId:o.machineId,machineVersion:o.machineVersion,blueprintId:o.blueprintId,blueprintVersion:o.blueprintVersion,attempt:o.attempts,createdAt:now,receipt:o.receipt};
-      if(o.machineId===GRASS_MACHINE.id){
-        p.artifact=grassArtifact(o.checkpoint,o);p.count=o.quantity;p.computeMs=o.checkpoint.computeMs;
+      if(c){
+        p.artifact=c.artifact(o.checkpoint,o);p.count=o.quantity;p.computeMs=o.checkpoint.computeMs;
         o.checkpoint={next:o.checkpoint.next,computeMs:p.computeMs,count:p.count,at:o.checkpoint.at};
       }else if(o.kind==='production'){
         p.artifact={format:'prime-list-v1',from:2,to:o.limit,primes:o.checkpoint.primes.slice()};

@@ -1,14 +1,14 @@
 import {call,newWorkerId,configure,connected,setWorkerId} from '../client.js?v=3';
 import {TEST_BLUEPRINT,TEST_MACHINE} from '../../coordinator/protocol.js?v=2.1';
 import {PRIME_MACHINE,startCheckpoint,advance} from '../../machines/prime.js?v=2.1';
-import {GRASS_MACHINE,grassStart,grassAdvance} from '../../machines/grass.js';
+import {cartridge} from '../../machines/production.js';
 const $=id=>document.getElementById(id),workerId=newWorkerId();
 setWorkerId(workerId);
-const selected=new URLSearchParams(location.search).get('machine'),prime=selected==='prime',grass=selected==='grass',automatic=prime||grass,machineId=grass?GRASS_MACHINE.id:prime?PRIME_MACHINE.id:TEST_MACHINE.id,productName=grass?'grass shipment':'prime list';
+const selected=new URLSearchParams(location.search).get('machine'),prime=selected==='prime',c=cartridge(selected+'-v1'),automatic=prime||!!c,machineId=c?c.machine.id:prime?PRIME_MACHINE.id:TEST_MACHINE.id,productName=c?c.unit+' shipment':'prime list';
 let active=false,order=null,busy=false,lastBeat=0,ready=false,paused=false,queued=0,lastPoll=0;
-$('machineLabel').textContent=grass?'GRASS':prime?'PRIME':'TEST';
-$('modeTitle').textContent=grass?'Grass nursery · automatic':prime?'Prime foundry · automatic':'Protocol fixture · manual';
-$('modeDetail').textContent=grass?'Clock in once. This worker grows seeded FORM colonies in small batches, checkpoints each batch, and delivers a verified shipment.':prime?'Clock in once. This worker claims, computes, inspects and delivers queued prime orders automatically while the browser can run.':'Manual test orders only. No production output.';
+$('machineLabel').textContent=c?selected.toUpperCase():prime?'PRIME':'TEST';
+$('modeTitle').textContent=c?c.machine.name+' · automatic':prime?'Prime foundry · automatic':'Protocol fixture · manual';
+$('modeDetail').textContent=c?'Clock in once. This worker manufactures seeded FORM '+c.unit+' in small batches, checkpoints each batch, and delivers a verified shipment.':prime?'Clock in once. This worker claims, computes, inspects and delivers queued prime orders automatically while the browser can run.':'Manual test orders only. No production output.';
 function render(s){
   active=!!s.workers.find(w=>w.id===workerId)?.active;
   order=s.orders.find(o=>o.lease?.workerId===workerId)||null;
@@ -16,12 +16,12 @@ function render(s){
   $('identity').textContent=s.station.id+' · '+workerId;
   $('queued').textContent=queued;$('lease').textContent=order?Math.max(0,Math.ceil((order.lease.until-Date.now())/1000))+' s':'—';
   $('state').textContent=!active?'Offline':paused?'Paused':!order?'Idle':({claimed:'Order claimed',manufacturing:automatic?'Manufacturing':'Checkpoint saved',inspected:'Inspection passed'}[order.status]||order.status);
-  $('detail').textContent=!active?'Clock in to register this worker.':paused?'Clock out to release the order and retry.':!order?'Waiting for a queued '+(grass?'grass':prime?'prime':'test')+' order.':order.status==='claimed'?(automatic?'Manufacturing '+productName+'.':'Save a protocol checkpoint.'):order.status==='manufacturing'?(grass?'Growing colonies; checkpoints are saved.':prime?'Testing integer candidates; checkpoints are saved.':'Validate the fixed test receipt.'):'Deliver the inspected '+(automatic?'product':'protocol receipt')+'.';
+  $('detail').textContent=!active?'Clock in to register this worker.':paused?'Clock out to release the order and retry.':!order?'Waiting for a queued '+(c?selected:prime?'prime':'test')+' order.':order.status==='claimed'?(automatic?'Manufacturing '+productName+'.':'Save a protocol checkpoint.'):order.status==='manufacturing'?(c?'Manufacturing '+c.unit+'; checkpoints are saved.':prime?'Testing integer candidates; checkpoints are saved.':'Validate the fixed test receipt.'):'Deliver the inspected '+(automatic?'product':'protocol receipt')+'.';
   $('statusLamp').textContent=active?(order?'BUSY':'ONLINE'):'OFFLINE';$('statusLamp').classList.toggle('good',active);
   $('workerLamp').classList.toggle('on',active&&!!order);
   const done=order?({claimed:1,manufacturing:2,inspected:3}[order.status]||0):0;
   [...$('steps').children].forEach((el,i)=>{el.classList.toggle('done',i<done);el.classList.toggle('current',active&&i===done);});
-  const progress=order&&grass?' · '+(order.checkpoint?.next||0)+'/'+order.quantity+' colonies':order&&prime?' · '+Math.min(100,Math.floor(((order.checkpoint?.next||2)-2)/(order.limit-1)*100))+'% · '+(order.checkpoint?.primes?.length||0).toLocaleString()+' primes':'';
+  const progress=order&&c?' · '+(order.checkpoint?.next||0)+'/'+order.quantity+' '+c.unit:order&&prime?' · '+Math.min(100,Math.floor(((order.checkpoint?.next||2)-2)/(order.limit-1)*100))+'% · '+(order.checkpoint?.primes?.length||0).toLocaleString()+' primes':'';
   $('orderDetail').textContent=order?order.id+' · attempt '+order.attempts+progress+(order.checkpoint?' · checkpoint saved':''):'No order assigned.';
   $('action').textContent=!active?'Clock in':automatic?(paused?'Paused':'Automatic shift running'):!order?'Claim test order':order.status==='claimed'?'Save checkpoint':order.status==='manufacturing'?'Inspect test receipt':'Deliver test receipt';
   $('action').disabled=!ready||(automatic&&active)||(active&&!order&&queued===0);$('out').disabled=!active;
@@ -58,7 +58,7 @@ async function tick(){
   if(!automatic)return Date.now()-lastPoll>=6000?run():undefined;
   if(!order)return queued?run({type:'claim',workerId}):Date.now()-lastPoll>=6000?run():undefined;
   if(order.status==='inspected')return run(own('deliver'));
-  if(grass){const cp=order.checkpoint||grassStart();if(cp.next===order.quantity)return run(own('inspect'));try{return run(own('checkpoint',{checkpoint:grassAdvance(cp,order)}))}catch(e){paused=true;$('feedback').textContent=e.message;return run()}}
+  if(c){const cp=order.checkpoint||c.start();if(cp.next===order.quantity)return run(own('inspect'));try{return run(own('checkpoint',{checkpoint:c.advance(cp,order)}))}catch(e){paused=true;$('feedback').textContent=e.message;return run()}}
   const cp=order.checkpoint||startCheckpoint();
   if(cp.next===order.limit+1)return run(own('inspect'));
   try{return run(own('checkpoint',{checkpoint:advance(cp,order.limit)}));}
