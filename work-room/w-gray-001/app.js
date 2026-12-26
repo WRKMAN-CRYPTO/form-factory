@@ -2,7 +2,8 @@
 const W=WWorld,S=StudioScene,$=id=>document.getElementById(id),canvas=$('view'),KEY='form-w-gray-001';
 let s=W.create(),draft=null,destination=null,keys=new Set(),R,rooms,parts,modelCache=new Map(),last=0,dirty=true,head=0,walkTime=0,spread=.50,saveAt=0,wasNear=null;
 const yaw=.60,pitch=.67;
-const say=t=>{$('status').textContent=t};
+let canvasNotice='',noticeUntil=0;
+const say=t=>{$('status').textContent=t;canvasNotice=String(t);noticeUntil=performance.now()+4200;dirty=true};
 try{const old=localStorage.getItem(KEY);if(old)s=W.normalize(JSON.parse(old))}catch(e){say('Could not restore prior local save: '+e.message)}
 const liveLink=$('liveRift');if(liveLink)liveLink.onclick=e=>{e.preventDefault();location.href=liveLink.href+'#w='+encodeURIComponent(JSON.stringify({...s,receipt:null}))};
 if(location.hash.startsWith('#w=')){try{if(!localStorage.getItem(KEY))s=W.normalize(JSON.parse(decodeURIComponent(location.hash.slice(3))));history.replaceState(null,'',location.pathname+location.search)}catch(e){history.replaceState(null,'',location.pathname+location.search);say('Could not import previous local world.')}}
@@ -51,6 +52,7 @@ for(const b of document.querySelectorAll('[data-dir]')){const d=b.dataset.dir;b.
  function phaseRows(){const worlds=W.worlds(s),cap=Math.max(1,Math.floor((canvas.clientHeight-160)/45)-2),pages=Math.ceil((worlds.length+1)/cap);phasePage=Math.max(0,Math.min(pages-1,phasePage));const all=worlds.map(w=>({label:'W'+w.w+' · '+w.name,active:w.w===s.w,run:()=>phase(w.w)}));all.push({label:'+ Open W',active:false,run:()=>document.querySelector('#worlds .new')?.click()});const rows=all.slice(phasePage*cap,(phasePage+1)*cap);if(pages>1)rows.push({label:'More '+(phasePage+1)+'/'+pages,active:false,run:()=>{phasePage=(phasePage+1)%pages;phaseOpen=true}});return rows}
  function abilityPaint(ctx){const {x,y,w,h}=abilityLayout();
  function item(label,yy,active){ctx.fillStyle=active?'#40594f':'#17282e';ctx.strokeStyle=active?'#b7d6ba':'#46565a';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(x,yy,w,h,8);ctx.fill();ctx.stroke();ctx.fillStyle='#e9e5d6';ctx.font='600 15px system-ui';ctx.textBaseline='middle';ctx.fillText(label,x+12,yy+h/2,w-24)}
+ if(canvasNotice&&performance.now()<noticeUntil){const nw=Math.min(420,canvas.clientWidth-24),nx=12,ny=12;ctx.font='500 13px system-ui';ctx.textBaseline='middle';const words=canvasNotice.split(/\s+/),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>nw-24){lines.push(line);line=word}else line=next}if(line)lines.push(line);const nh=16+lines.length*18;ctx.fillStyle='#17282e';ctx.strokeStyle='#46565a';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(nx,ny,nw,nh,8);ctx.fill();ctx.stroke();ctx.fillStyle='#e9e5d6';lines.forEach((l,i)=>ctx.fillText(l,nx+12,ny+17+i*18,nw-24))}
  item(equipped+(abilityOpen?'  ▴':'  ▾'),y,true);
  if(abilityOpen)abilityNames.forEach((name,i)=>item(name,y+h+4+i*(h+3),name===equipped));
  else if(equipped==='Portal'){portalRows().forEach((row,i)=>item(row.label,y+h+4+i*(h+3),false))}
@@ -81,7 +83,7 @@ function drawWorld(w,player=true,pick=false){
 }
 function render(){const t=performance.now(),[w,h]=R.resize(),l=W.layer(s),cam=camera(w,h);if(s.w===2&&window.RiftFactory?.active()){window.RiftPortalUI?.hideLabels();const n=window.RiftFactory.draw(R,w,h,parts);R.overlay(abilityPaint);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU';return}
  window.RiftPortalUI?.previews();R.clear(w,h);R.view(0,0,w,h,cam,l.look);drawWorld(s.w);window.RiftPortalUI?.draw(s.w);const n=R.finish();R.overlay(abilityPaint);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU'}
-function frame(now){const dt=Math.min(.04,(now-last)/1000||0);last=now;let dx=0,dz=0;
+function frame(now){if(canvasNotice&&now>=noticeUntil){canvasNotice='';dirty=true}const dt=Math.min(.04,(now-last)/1000||0);last=now;let dx=0,dz=0;
  if(window.RiftFactory?.active()){keys.clear();destination=null}
  if(keys.size){for(const k of keys){dx+=screenVectors[k][0];dz+=screenVectors[k][1]}}
  else if(destination){dx=destination[0]-s.x;dz=destination[1]-s.z;if(Math.hypot(dx,dz)<.06){destination=null;dx=dz=0}}
