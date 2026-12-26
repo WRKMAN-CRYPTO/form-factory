@@ -58,7 +58,7 @@ for(const b of document.querySelectorAll('[data-dir]')){const d=b.dataset.dir;b.
  if(abilityOpen)abilityNames.forEach((name,i)=>item(name,y+h+4+i*(h+3),name===equipped));
  else if(equipped==='Interact'){interactRows().forEach((row,i)=>item(row.label,y+h+4+i*(h+3),false))}
  else if(equipped==='Portal'){portalRows().forEach((row,i)=>item(row.label,y+h+4+i*(h+3),false))}
- else if(equipped==='Throw'){item('Tap to launch',y+h+4,false)}
+ else if(equipped==='Throw'){item('Power '+(+$('cargoSpeed').value).toFixed(1)+' m/s',y+h+4,false);item('− 0.5     |     + 0.5',y+2*(h+4),false);item('Tap to launch',y+3*(h+4),false)}
  else if(equipped==='Grab'){item('Make cube',y+h+4,false);item('Release cube',y+2*(h+4),false)}
  else if(equipped==='Phase'){item('Choose W '+(phaseOpen?'▴':'▾'),y+h+4,false);if(phaseOpen)phaseRows().forEach((row,i)=>item(row.label,y+2*(h+4)+i*(h+3),row.active))}
  }
@@ -67,7 +67,7 @@ for(const b of document.querySelectorAll('[data-dir]')){const d=b.dataset.dir;b.
  if(abilityOpen){const d=yy-y-h-4,i=Math.floor(d/(h+3));if(inside&&d>=0&&i<abilityNames.length&&d%(h+3)<h){equipped=abilityNames[i];phaseOpen=equipped==='Phase';phasePage=0}abilityOpen=false;dirty=true;return true}
  if(equipped==='Interact'&&inside){const d=yy-y-h-4,i=Math.floor(d/(h+3)),rows=interactRows();if(d>=0&&i<rows.length&&d%(h+3)<h){rows[i].run();dirty=true;return true}}
  if(equipped==='Portal'&&inside){const d=yy-y-h-4,i=Math.floor(d/(h+3)),rows=portalRows();if(d>=0&&i<rows.length&&d%(h+3)<h){rows[i].run();dirty=true;return true}}
- if(equipped==='Throw'&&inside&&yy>=y+h+4&&yy<=y+2*h+4)return true;
+ if(equipped==='Throw'&&inside){const d=yy-y-h-4,i=Math.floor(d/(h+3));if(d>=0&&i<3&&d%(h+3)<h){if(i===1){const input=$('cargoSpeed');input.value=Math.max(+input.min,Math.min(+input.max,+input.value+(xx<x+w/2?-.5:.5)));input.oninput();dirty=true}return true}}
  if(equipped==='Grab'&&inside){if(yy>=y+h+4&&yy<=y+2*h+4){$('cargoSpawn').click();dirty=true;return true}if(yy>=y+2*(h+4)&&yy<=y+2*(h+4)+h){$('cargoDrop').click();dirty=true;return true}}
  if(equipped==='Phase'&&inside&&yy>=y+h+4&&yy<=y+2*h+4){phaseOpen=!phaseOpen;dirty=true;return true}
  if(phaseOpen){const d=yy-y-2*(h+4),i=Math.floor(d/(h+3)),rows=phaseRows();phaseOpen=false;if(inside&&d>=0&&i<rows.length&&d%(h+3)<h)rows[i].run();dirty=true;return true}
