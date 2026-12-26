@@ -44,17 +44,22 @@ for(const b of document.querySelectorAll('[data-dir]')){const d=b.dataset.dir;b.
  // Canvas-native ability selector. Selection only; ability dispatch is a later layer.
  const abilityNames=['Move','Grab','Throw','Portal','Phase'];
  let equipped='Move',abilityOpen=false;
+ let phaseOpen=false,phasePage=0;
  function abilityLayout(){return {x:Math.max(8,canvas.clientWidth-158),y:64,w:146,h:42}}
+ function phaseRows(){const worlds=W.worlds(s),cap=Math.max(1,Math.floor((canvas.clientHeight-160)/45)-2),pages=Math.ceil((worlds.length+1)/cap);phasePage=Math.max(0,Math.min(pages-1,phasePage));const all=worlds.map(w=>({label:'W'+w.w+' · '+w.name,active:w.w===s.w,run:()=>phase(w.w)}));all.push({label:'+ Open W',active:false,run:()=>document.querySelector('#worlds .new')?.click()});const rows=all.slice(phasePage*cap,(phasePage+1)*cap);if(pages>1)rows.push({label:'More '+(phasePage+1)+'/'+pages,active:false,run:()=>{phasePage=(phasePage+1)%pages;phaseOpen=true}});return rows}
  function abilityPaint(ctx){const {x,y,w,h}=abilityLayout();
- function item(label,yy,active){ctx.fillStyle=active?'#40594f':'#17282e';ctx.strokeStyle=active?'#b7d6ba':'#46565a';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(x,yy,w,h,8);ctx.fill();ctx.stroke();ctx.fillStyle='#e9e5d6';ctx.font='600 15px system-ui';ctx.textBaseline='middle';ctx.fillText(label,x+12,yy+h/2)}
+ function item(label,yy,active){ctx.fillStyle=active?'#40594f':'#17282e';ctx.strokeStyle=active?'#b7d6ba':'#46565a';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(x,yy,w,h,8);ctx.fill();ctx.stroke();ctx.fillStyle='#e9e5d6';ctx.font='600 15px system-ui';ctx.textBaseline='middle';ctx.fillText(label,x+12,yy+h/2,w-24)}
  item(equipped+(abilityOpen?'  ▴':'  ▾'),y,true);
  if(abilityOpen)abilityNames.forEach((name,i)=>item(name,y+h+4+i*(h+3),name===equipped));
+ else if(equipped==='Phase'){item('Choose W '+(phaseOpen?'▴':'▾'),y+h+4,false);if(phaseOpen)phaseRows().forEach((row,i)=>item(row.label,y+2*(h+4)+i*(h+3),row.active))}
  }
- function abilityTap(px,py){const {x,y,w,h}=abilityLayout(),xx=px*canvas.clientWidth,yy=py*canvas.clientHeight;
- if(xx>=x&&xx<=x+w&&yy>=y&&yy<=y+h){abilityOpen=!abilityOpen;dirty=true;return true}
- if(abilityOpen){const i=Math.floor((yy-y-h-4)/(h+3));if(xx>=x&&xx<=x+w&&i>=0&&i<abilityNames.length&&(yy-y-h-4)%(h+3)<h)equipped=abilityNames[i];abilityOpen=false;dirty=true;return true}
+ function abilityTap(px,py){const {x,y,w,h}=abilityLayout(),xx=px*canvas.clientWidth,yy=py*canvas.clientHeight,inside=xx>=x&&xx<=x+w;
+ if(inside&&yy>=y&&yy<=y+h){abilityOpen=!abilityOpen;phaseOpen=false;dirty=true;return true}
+ if(abilityOpen){const d=yy-y-h-4,i=Math.floor(d/(h+3));if(inside&&d>=0&&i<abilityNames.length&&d%(h+3)<h){equipped=abilityNames[i];phaseOpen=equipped==='Phase';phasePage=0}abilityOpen=false;dirty=true;return true}
+ if(equipped==='Phase'&&inside&&yy>=y+h+4&&yy<=y+2*h+4){phaseOpen=!phaseOpen;dirty=true;return true}
+ if(phaseOpen){const d=yy-y-2*(h+4),i=Math.floor(d/(h+3)),rows=phaseRows();phaseOpen=false;if(inside&&d>=0&&i<rows.length&&d%(h+3)<h)rows[i].run();dirty=true;return true}
  return false}
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&abilityOpen){abilityOpen=false;dirty=true}});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(abilityOpen||phaseOpen)){abilityOpen=false;phaseOpen=false;dirty=true}});
 
 canvas.onpointerup=e=>{if(!R)return;const b=canvas.getBoundingClientRect();if(abilityTap((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height))return;if(window.RiftFactory?.active()){window.RiftFactory.hit(R,(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);dirty=true;return}const px=(e.clientX-b.left)/b.width,py=(e.clientY-b.top)/b.height;if(window.RiftPortalUI?.tap(px,py))return;const p=R.ground(px,py);if(!p)return;const [x,z]=p;if(draft&&z<-1.65&&x>-3.8&&x<3.8){draft.selected=Math.max(0,Math.min(3,Math.round((x+2.85)/1.9)));refresh();dirty=true;return}destination=[Math.max(-3.48,Math.min(3.48,x)),Math.max(-2.72,Math.min(2.72,z))]};
 function camera(w,h){return {center:[0,.65,-.1],yaw,pitch,scale:Math.max(3.8,5.15/(w/h))}}
