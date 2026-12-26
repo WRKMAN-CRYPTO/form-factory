@@ -79,7 +79,23 @@ function Renderer(canvas){
  function ground(px,py){if(!camera)return null;const c=camera,a=(px*2-1)*c.scale*c.aspect,b=(1-py*2)*c.scale;const p=c.center.map((v,i)=>v+a*c.right[i]+b*c.up[i]),t=-p[1]/c.toward[1];return [p[0]+t*c.toward[0],p[2]+t*c.toward[2]]}
  function read(px,py){const v=new Uint8Array(4);gl.readPixels(Math.max(0,Math.min(canvas.width-1,Math.floor(px*canvas.width))),Math.max(0,Math.min(canvas.height-1,Math.floor((1-py)*canvas.height))),1,1,gl.RGBA,gl.UNSIGNED_BYTE,v);return v[0]+256*v[1]+65536*v[2]}
  function finish(){gl.disable(gl.SCISSOR_TEST);return{calls,tris}}
- return {gl,parse,resize,clear,view,draw,shadow,ground,read,finish,target,bindTarget,aperture,project,releaseTarget,release:m=>gl.deleteBuffer(m.b)}
+
+ // Screen-space UI texture, rasterized offscreen and composited into the same visible WebGL canvas.
+ const uiCanvas=document.createElement('canvas'),uiCtx=uiCanvas.getContext('2d'),uiTex=gl.createTexture(),uiBuf=gl.createBuffer(),uiProgram=gl.createProgram();
+ gl.attachShader(uiProgram,shader(gl.VERTEX_SHADER,'attribute vec2 p; varying vec2 uv; void main(){gl_Position=vec4(p,0.,1.);uv=vec2(p.x*.5+.5,.5-p.y*.5);}'));
+ gl.attachShader(uiProgram,shader(gl.FRAGMENT_SHADER,'precision mediump float; varying vec2 uv; uniform sampler2D image; void main(){gl_FragColor=texture2D(image,uv);}'));
+ gl.linkProgram(uiProgram);if(!gl.getProgramParameter(uiProgram,gl.LINK_STATUS))throw Error('UI shader link failed');
+ const uiAt=gl.getAttribLocation(uiProgram,'p'),uiSampler=gl.getUniformLocation(uiProgram,'image');
+ gl.bindBuffer(gl.ARRAY_BUFFER,uiBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+ function overlay(paint){
+ const w=canvas.width,h=canvas.height,cw=canvas.clientWidth,ch=canvas.clientHeight;if(!cw||!ch)return;
+ if(uiCanvas.width!==w||uiCanvas.height!==h){uiCanvas.width=w;uiCanvas.height=h}
+ uiCtx.setTransform(w/cw,0,0,h/ch,0,0);uiCtx.clearRect(0,0,cw,ch);paint(uiCtx,cw,ch);
+ gl.useProgram(uiProgram);gl.viewport(0,0,w,h);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,uiTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,uiCanvas);gl.uniform1i(uiSampler,0);
+ for(const i of at)gl.disableVertexAttribArray(i);gl.bindBuffer(gl.ARRAY_BUFFER,uiBuf);gl.enableVertexAttribArray(uiAt);gl.vertexAttribPointer(uiAt,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.disableVertexAttribArray(uiAt);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.bindTexture(gl.TEXTURE_2D,null);gl.useProgram(program);
+ }
+ return {gl,parse,resize,clear,view,draw,shadow,ground,read,finish,target,bindTarget,aperture,project,releaseTarget,overlay,release:m=>gl.deleteBuffer(m.b)}
 }
 root.PortalRender={Renderer,roomModels};
 })(globalThis);
