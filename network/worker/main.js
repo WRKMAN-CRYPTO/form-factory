@@ -1,12 +1,12 @@
 import {call,newWorkerId,configure,connected,setWorkerId} from '../client.js?v=3';
-import {TEST_BLUEPRINT,TEST_MACHINE} from '../../coordinator/protocol.js?v=2.1';
+import {TEST_BLUEPRINT,TEST_MACHINE} from '../../coordinator/protocol.js?v=6';
 import {PRIME_MACHINE,startCheckpoint,advance} from '../../machines/prime.js?v=2.1';
-import {cartridge} from '../../machines/production.js';
+import {cartridge} from '../../machines/production.js?v=6';
 const $=id=>document.getElementById(id),workerId=newWorkerId();
 setWorkerId(workerId);
 const selected=new URLSearchParams(location.search).get('machine'),prime=selected==='prime',c=cartridge(selected+'-v1'),automatic=prime||!!c,machineId=c?c.machine.id:prime?PRIME_MACHINE.id:TEST_MACHINE.id,productName=c?c.unit+' shipment':'prime list';
 let active=false,order=null,busy=false,lastBeat=0,ready=false,paused=false,queued=0,lastPoll=0;
-$('machineLabel').textContent=c?selected.toUpperCase():prime?'PRIME':'TEST';
+$('machineLabel').textContent=c?c.machine.perception?'P'+c.machine.perception:selected.toUpperCase():prime?'PRIME':'TEST';
 $('modeTitle').textContent=c?c.machine.name+' · automatic':prime?'Prime foundry · automatic':'Protocol fixture · manual';
 $('modeDetail').textContent=c?'Clock in once. This worker manufactures seeded FORM '+c.unit+' in small batches, checkpoints each batch, and delivers a verified shipment.':prime?'Clock in once. This worker claims, computes, inspects and delivers queued prime orders automatically while the browser can run.':'Manual test orders only. No production output.';
 function render(s){

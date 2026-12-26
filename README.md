@@ -34,3 +34,9 @@ One shipment order contains 1–20 uniquely seeded colonies, 40–900 tufts per 
 Three order recipes, one manufacturing workflow. [Headquarters](https://form-factory-five.vercel.app/network/index.html) · [Broadleaf worker](https://form-factory-five.vercel.app/network/worker/?machine=broadleaf) · [Conifer worker](https://form-factory-five.vercel.app/network/worker/?machine=conifer) · [Palm worker](https://form-factory-five.vercel.app/network/worker/?machine=palm).
 
 Each order makes 1–20 seeded descendants (default 20) of its preserved Work Room parent, with 15% genome mutation and fixed recursive depth. Workers use the same bounded checkpoint, lease, independent regeneration and delivery path as grass. Inspect individual delivered forms, toggle foliage and export the full FORM recipe/OBJ/MTL. See [005](docs/NETWORK-005.md).
+
+## FACTORY-006 — Optics foundry (network)
+
+[Headquarters](https://form-factory-five.vercel.app/network/) · [Perception I worker](https://form-factory-five.vercel.app/network/worker/?machine=perception-001) · [Perception II worker](https://form-factory-five.vercel.app/network/worker/?machine=perception-002).
+
+Manufacture 1–20 exact seeded renderer recipes per shipment. Both use the existing production cartridge, checkpoint, lease and independent regeneration path. Perception I rotates four founding looks; Perception II rotates six founding techniques, mutating or crossbreeding at 25% spread. Inspect the delivered profile using its original Perception renderer on fixed First Valley (seed 77). Workers produce recipes rather than screenshots; no GPU or inference is required for manufacture. See [006](docs/NETWORK-006.md).

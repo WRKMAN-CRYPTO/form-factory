@@ -1,6 +1,6 @@
 // FACTORY-002: deterministic state transitions; bounded prime artifact validation.
 import {PRIME_MACHINE,PRIME_BLUEPRINT,validLimit,startCheckpoint,verifyPrimeList} from "../machines/prime.js?v=2.1";
-import {cartridge} from "../machines/production.js";
+import {cartridge} from "../machines/production.js?v=6";
 export const VERSION = 2;
 export const LEASE_MS = 30000;
 export const TEST_MACHINE = Object.freeze({id:'protocol-fixture',name:'Protocol fixture',kind:'test',version:1});
@@ -76,9 +76,11 @@ export function transition(s,command,now=Date.now()) {
       s.orders.push(o);record(s,now,'order.queued',o.id);return o.id;
     }
     case 'createGrassOrder':
-    case 'createTreeOrder':{
-      const c=cartridge(type==='createGrassOrder'?'grass-v1':command.family+'-v1');
-      demand(c&&s.machines.some(m=>m.id===c.machine.id)&&(type==='createGrassOrder'||c.machine.family),'Production recipe not installed');
+    case 'createTreeOrder':
+    case 'createPerceptionOrder':{
+      const c=cartridge(type==='createGrassOrder'?'grass-v1':type==='createTreeOrder'?command.family+'-v1':'perception-'+command.perception+'-v1');
+      demand(c&&s.machines.some(m=>m.id===c.machine.id)&&(type==='createGrassOrder'||type==='createTreeOrder'&&c.machine.family||type==='createPerceptionOrder'&&c.machine.perception),'Production recipe not installed');
+      demand(type!=='createPerceptionOrder'||command.perception===c.machine.perception,'Invalid Perception version');
       demand(c.valid(command),c.error);
       demand(s.orders.length<200,'Local ledger capacity reached');
       const id=s.next++,o={id:c.machine.id.replace('-v1','')+'-'+id,kind:'production',machineId:c.machine.id,machineVersion:c.machine.version,blueprintId:c.blueprint.id,blueprintVersion:c.blueprint.version,...c.fields(command),seed:Math.imul(id,0x85ebca6b)>>>0,status:'queued',attempts:0,checkpoint:null,lease:null,receipt:null,createdAt:now};
