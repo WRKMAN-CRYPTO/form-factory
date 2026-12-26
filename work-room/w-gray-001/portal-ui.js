@@ -25,8 +25,16 @@ function action(e){selected=e.link;stats();if(e.type==='view-only'){stats('View-
  if(holding!==null&&(e.type==='one-way'||e.type==='two-way'&&aim)){const b=getBody(holding);L.throwAt(b,e,[s.x,.94,s.z],+$('cargoSpeed').value);holding=null;aim=false;changed=true;store();stats('Cube launched toward W'+e.to+'.');return}
  if(e.type==='two-way'){const old=s.w, b=getBody(holding);s=W.phase(s,e.to);s={...s,x:e.exit.x,z:e.exit.z+.72,heading:0};if(b){b.w=s.w;b.q=F.mul([0,1,0,0],b.q);updateHeld()}onPhase('Portal passage · W'+old+' → W'+s.w);store();stats('Passed through the door.');return}}
 function approach(x,z,fn){pending={x,z,fn};destination=[x,z];if(Math.hypot(s.x-x,s.z-z)<.12){pending=null;destination=null;fn()}}
-function tap(px,py,mode='legacy'){if(draftLink&&mode==='grab')return true;if(draftLink){const g=R.ground(px,py);if(!g)return true;try{const p=L.endpoint(s.w,...g);L.validPlace(data,p,anchor());if(!draftLink.a){draftLink.a=p;stats('Source placed in W'+s.w+'. Phase or open a new W, then tap destination floor.')}else{const link=L.add(data,draftLink.type,draftLink.a,p,anchor());selected=link.id;draftLink=null;store();stats('Portal pair built. Tap its frame to interact.')}dirty=true}catch(e){stats(e.message)}return true}
+function tap(px,py,mode='legacy'){if(draftLink&&(mode==='grab'||mode==='throw'))return true;if(draftLink){const g=R.ground(px,py);if(!g)return true;try{const p=L.endpoint(s.w,...g);L.validPlace(data,p,anchor());if(!draftLink.a){draftLink.a=p;stats('Source placed in W'+s.w+'. Phase or open a new W, then tap destination floor.')}else{const link=L.add(data,draftLink.type,draftLink.a,p,anchor());selected=link.id;draftLink=null;store();stats('Portal pair built. Tap its frame to interact.')}dirty=true}catch(e){stats(e.message)}return true}
  const [w,h]=R.resize();R.clear(w,h);R.view(0,0,w,h,camera(w,h),W.layer(s).look,true);drawWorld(s.w,true,true);draw(s.w,true);const id=R.read(px,py);R.finish();dirty=true;
+ if(mode==='throw'){
+ const b=getBody(holding);if(!b){stats('Grab a cube first.');return true}
+ const e=here().find(e=>100+e.link*2+(e.id.endsWith('b')?1:0)===id);
+ const speed=+$('cargoSpeed').value;updateHeld();
+ if(e&&(e.type==='one-way'||e.type==='two-way')){L.throwAt(b,e,[s.x,.94,s.z],speed)}
+ else{const g=R.ground(px,py);if(!g)return true;const dx=g[0]-b.p[0],dz=g[1]-b.p[2],len=Math.hypot(dx,dz);if(len<.12){stats('Aim farther away.');return true}F.launch(b,[dx/len*speed,1.2,dz/len*speed],[0,3,0])}
+ holding=null;aim=false;pending=null;destination=null;changed=true;store();stats('Cube launched.');return true
+ }
  if(id>=100000){const b=getBody(id-100000);if(!b||b.w!==s.w)return true;if(holding!==null){stats('Release the held cube first.');return true}approach(F.clamp(b.p[0]+.35,-3.48,3.48),F.clamp(b.p[2]+.45,-2.72,2.72),()=>{if(b.w!==s.w||Math.hypot(s.x-b.p[0],s.z-b.p[2])>1){stats('Cube moved out of reach.');return}holding=b.id;updateHeld();stats('Holding cube #'+b.id+'. Tap a chute to throw, or a door to carry it.');changed=true});return true}
  if(mode==='grab')return true;
  if(id>=100){const e=here().find(e=>100+e.link*2+(e.id.endsWith('b')?1:0)===id);if(!e)return true;selected=e.link;$('portalPanel').hidden=false;stats();if(e.type==='view-only'||e.type==='exit-only'){action(e);return true}approach(e.x,e.z+(e.type==='one-way'||aim&&holding!==null?1.05:.68),()=>{try{action(e)}catch(err){stats(err.message)}});return true}pending=null;return false}
