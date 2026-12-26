@@ -1,0 +1,59 @@
+'use strict';
+const W=WWorld,S=StudioScene,$=id=>document.getElementById(id),canvas=$('view'),KEY='form-w-gray-001';
+let s=W.create(),draft=null,destination=null,keys=new Set(),R,rooms,parts,modelCache=new Map(),last=0,dirty=true,head=0,walkTime=0,spread=.50,saveAt=0,wasNear=null;
+const yaw=.60,pitch=.67;
+const say=t=>{$('status').textContent=t};
+try{const old=localStorage.getItem(KEY);if(old)s=W.normalize(JSON.parse(old))}catch(e){say('Could not restore prior local save: '+e.message)}
+const liveLink=$('liveRift');if(liveLink)liveLink.onclick=e=>{e.preventDefault();location.href=liveLink.href+'#w='+encodeURIComponent(JSON.stringify({...s,receipt:null}))};
+if(location.hash.startsWith('#w=')){try{if(!localStorage.getItem(KEY))s=W.normalize(JSON.parse(decodeURIComponent(location.hash.slice(3))));history.replaceState(null,'',location.pathname+location.search)}catch(e){history.replaceState(null,'',location.pathname+location.search);say('Could not import previous local world.')}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(s));$('phases').textContent=s.phaseCount+' phases · saved on device'}catch{$('phases').textContent=s.phaseCount+' phases · storage unavailable'}}
+function model(a){const k=JSON.stringify([a.kind,a.genome,a.seed]);if(!modelCache.has(k))modelCache.set(k,R.parse(S.make(FORM.studio,a)));return modelCache.get(k)}
+function prune(){const keep=new Set([W.anchor(s),...(draft?.candidates||[]),...decor.map(o=>o.asset)].map(a=>JSON.stringify([a.kind,a.genome,a.seed])));for(const [k,m] of modelCache)if(!keep.has(k)){R.release(m);modelCache.delete(k)}}
+const decor=[
+ {asset:S.catalog.find(a=>a.key==='chair-Ladderback'),x:-2.8,z:-2.2,angle:25,scale:1},
+ {asset:S.catalog.find(a=>a.key==='chair-Throne'),x:2.8,z:-2.2,angle:-25,scale:1},
+ {asset:S.catalog.find(a=>a.key==='tree-conifer'),x:-2.9,z:-2.2,angle:0,scale:.45},
+ {asset:S.catalog.find(a=>a.key==='rock-granite'),x:2.9,z:-2.2,angle:0,scale:.55}
+];
+function worldNav(){const n=$('worlds');n.replaceChildren();for(const w of W.worlds(s)){const b=document.createElement('button'),small=document.createElement('small'),name=document.createElement('span');small.textContent='W '+w.w;name.textContent=w.name;b.append(small,name);b.setAttribute('aria-pressed',w.w===s.w);b.onclick=()=>phase(w.w);n.append(b)}const b=document.createElement('button');b.textContent='+ W';b.className='new';b.setAttribute('aria-label','Open new world');b.disabled=s.extra.length>=9;b.onclick=()=>{try{s=W.newWorld(s);onPhase('New world opened at W='+s.w)}catch(e){say(e.message)}};n.append(b)}
+function onPhase(message){window.RiftFactory?.exit();destination=null;keys.clear();draft=null;prune();$('flash').classList.remove('active');void $('flash').offsetWidth;$('flash').classList.add('active');worldNav();refresh();save();dirty=true;say(message)}
+function phase(w){if(w===s.w)return;const from=s.w;s=W.phase(s,w);onPhase('W '+from+' → '+w+' · XYZ unchanged'+(draft?' · draft discarded':''))}
+function refresh(){const l=W.layer(s),a=W.anchor(s),near=W.near(s);$('worldName').textContent=l.name;$('worldDesc').textContent=l.description;$('anchorName').textContent=a.name;$('identity').textContent='G'+a.generation+' · '+W.identity(s);$('proximity').textContent=near?'In reach':'Walk closer';$('studioActions').hidden=l.role!=='inhabit';$('workActions').hidden=l.role!=='breed';$('factoryActions').hidden=l.role!=='verify';$('breed').hidden=!!draft;$('draftActions').hidden=!draft;$('breed').disabled=!near;$('verify').disabled=!near;$('again').disabled=!near;$('adopt').disabled=!near;$('layerHint').textContent={inhabit:'Experience the same table in this world. Its identity follows W, not the scene geometry.',breed:'The bench can mutate the shared genome. Candidates appear on the four rear stations.',verify:'Rebuild the exact FORM recipe locally and compare the geometry. This does not submit a network order.'}[l.role];$('export').disabled=!s.receipt;
+ $('receipt').textContent=s.receipt?(W.receiptCurrent(s)?'VERIFIED · current genome':'STALE · older genome')+' · G'+s.receipt.generation+' · '+s.receipt.triangles+' tris · '+s.receipt.geometry:'No verified receipt yet.';
+ $('choices').replaceChildren();if(draft)for(let i=0;i<4;i++){const b=document.createElement('button');b.textContent=['A · parent','B','C','D'][i];b.setAttribute('aria-pressed',i===draft.selected);b.onclick=()=>{draft.selected=i;refresh();dirty=true};$('choices').append(b)}
+ wasNear=near;updateCoords();window.RiftFactory?.layer(s.w)
+}
+function updateCoords(){$('coords').textContent='X '+s.x.toFixed(2)+' · Z '+s.z.toFixed(2);$('wcoord').textContent='Y 0.00 · W '+s.w}
+const act=fn=>{try{fn();dirty=true;refresh()}catch(e){say(e.message)}};
+$('toWork').onclick=()=>phase(1);$('toFactory').onclick=()=>phase(2);
+$('breed').onclick=()=>act(()=>{const a=W.anchor(s);draft={generation:a.generation+1,candidates:W.brood(s,a,a.generation+1,spread),selected:0};say('Select A–D. Nothing changes until adoption.')});
+$('again').onclick=()=>act(()=>{draft.generation++;draft.candidates=W.brood(s,draft.candidates[draft.selected],draft.generation,spread);draft.selected=0;prune();say('New descendants. The shared object is untouched.')});
+$('adopt').onclick=()=>act(()=>{s=W.adopt(s,draft.candidates[draft.selected]);draft=null;prune();save();say('Shared object #001 updated to G'+W.anchor(s).generation+'. Phase to Studio to see it.')});
+$('cancel').onclick=()=>act(()=>{draft=null;prune();say('Draft discarded. Shared object unchanged.')});
+$('spread').oninput=e=>{spread=+e.target.value/100;$('spreadVal').value=e.target.value+'%'};
+$('verify').onclick=()=>act(()=>{s=W.verify(s,FORM.studio);save();say('Independent recipe replay matched exactly. Receipt saved.')});
+$('export').onclick=()=>{if(!s.receipt)return;const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(s.receipt,null,2)],{type:'application/json'}));a.href=u;a.download='form-w-receipt-g'+s.receipt.generation+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+$('reset').onclick=()=>{if(!confirm('Reset this local W experiment?'))return;s=W.create();onPhase('Local lab reset.')};
+const screenVectors={up:[-Math.sin(yaw),-Math.cos(yaw)],down:[Math.sin(yaw),Math.cos(yaw)],left:[-Math.cos(yaw),Math.sin(yaw)],right:[Math.cos(yaw),-Math.sin(yaw)]};
+const mapping={ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right'};
+document.addEventListener('keydown',e=>{if(['INPUT','BUTTON','SELECT'].includes(e.target.tagName)&&!e.key.startsWith('Arrow'))return;if(mapping[e.key]){e.preventDefault();keys.add(mapping[e.key]);destination=null}if(['1','2','3'].includes(e.key))phase(+e.key-1)});
+document.querySelector('.stage').addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();destination=null;save()}});
+document.addEventListener('keyup',e=>{if(mapping[e.key])keys.delete(mapping[e.key])});window.addEventListener('blur',()=>{keys.clear();destination=null;save()});
+for(const b of document.querySelectorAll('[data-dir]')){const d=b.dataset.dir;b.onpointerdown=e=>{e.preventDefault();if(window.RiftFactory?.active())return;b.setPointerCapture(e.pointerId);destination=null;keys.add(d);const [dx,dz]=screenVectors[d];s=W.move(s,s.x+dx*.10,s.z+dz*.10);dirty=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{keys.delete(d);save()}}
+canvas.onpointerup=e=>{if(!R)return;const b=canvas.getBoundingClientRect();if(window.RiftFactory?.active()){window.RiftFactory.hit(R,(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);dirty=true;return}const p=R.ground((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);if(!p)return;const [x,z]=p;if(draft&&z<-1.65&&x>-3.8&&x<3.8){draft.selected=Math.max(0,Math.min(3,Math.round((x+2.85)/1.9)));refresh();dirty=true;return}destination=[Math.max(-3.48,Math.min(3.48,x)),Math.max(-2.72,Math.min(2.72,z))]};
+function render(){const t=performance.now(),[w,h]=R.resize(),l=W.layer(s),cam={center:[0,.65,-.1],yaw,pitch,scale:Math.max(3.8,5.15/(w/h))};if(s.w===2&&window.RiftFactory?.active()){const n=window.RiftFactory.draw(R,w,h,parts);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU';return}R.clear(w,h);R.view(0,0,w,h,cam,l.look);
+ if(s.w===0){R.draw(rooms.floor);R.draw(rooms.back);R.draw(rooms.side);for(const o of decor.slice(0,2))R.draw(model(o.asset),o)}
+ else if(s.w===1){R.draw(parts.workfloor);R.draw(parts.workwall);if(draft)for(let i=0;i<4;i++){const o={x:-2.85+i*1.9,z:-2.3,scale:.56,y:.17};const m=model(draft.candidates[i]);if(i===draft.selected)R.draw(parts.receipt,{x:o.x,z:-1.7,scale:.65});R.draw(m,o)}}
+ else if(s.w===2){R.draw(parts.factoryfloor);R.draw(parts.machinery);R.draw(parts.pedestal,{y:-.18});if(s.receipt)R.draw(parts.receipt,{x:2.9,y:1.3,z:-2.05})}
+ else{R.draw(rooms.yard);for(const o of decor.slice(2))R.draw(model(o.asset),o)}
+ const a=W.anchor(s),m=model(a);R.shadow(m,a,true);R.draw(m,a);const player={x:s.x,z:s.z,angle:s.heading,y:Math.abs(Math.sin(walkTime))*0.025};R.shadow(parts.avatar,player);R.draw(parts.avatar,player);const n=R.finish();$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU'}
+function frame(now){const dt=Math.min(.04,(now-last)/1000||0);last=now;let dx=0,dz=0;
+ if(window.RiftFactory?.active()){keys.clear();destination=null}
+ if(keys.size){for(const k of keys){dx+=screenVectors[k][0];dz+=screenVectors[k][1]}}
+ else if(destination){dx=destination[0]-s.x;dz=destination[1]-s.z;if(Math.hypot(dx,dz)<.06){destination=null;dx=dz=0}}
+ const len=Math.hypot(dx,dz);if(len){const speed=Math.min(2.7*dt,keys.size?Infinity:len),prev=s;s=W.move(s,s.x+dx/len*speed,s.z+dz/len*speed);const moved=Math.hypot(s.x-prev.x,s.z-prev.z);if(moved<.0001&&!keys.size)destination=null;if(moved){walkTime+=dt*14;dirty=true;updateCoords();if(W.near(s)!==wasNear)refresh();if(now-saveAt>500){save();saveAt=now}}}
+ if(dirty){dirty=false;try{render()}catch(e){say('Render error: '+e.message);return}}requestAnimationFrame(frame)
+}
+try{R=StudioRender.Renderer(canvas);rooms=Object.fromEntries(Object.entries(StudioRender.roomModels(FORM.studio)).map(([k,v])=>[k,R.parse(v)]));parts=Object.fromEntries(Object.entries(WModels(FORM.studio)).map(([k,v])=>[k,R.parse(v)]));worldNav();refresh();save();new ResizeObserver(()=>dirty=true).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();say('Graphics context lost. Reload to restore local save.')});requestAnimationFrame(frame)}catch(e){say('Startup error: '+e.message)}
+
+window.RiftRuntime={invalidate(){dirty=true},refresh(){refresh();dirty=true},renderer:()=>R};
