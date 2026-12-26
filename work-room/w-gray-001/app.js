@@ -40,7 +40,23 @@ document.addEventListener('keydown',e=>{if(['INPUT','BUTTON','SELECT'].includes(
 document.querySelector('.stage').addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();destination=null;save()}});
 document.addEventListener('keyup',e=>{if(mapping[e.key])keys.delete(mapping[e.key])});window.addEventListener('blur',()=>{keys.clear();destination=null;save()});
 for(const b of document.querySelectorAll('[data-dir]')){const d=b.dataset.dir;b.onpointerdown=e=>{e.preventDefault();if(window.RiftFactory?.active())return;b.setPointerCapture(e.pointerId);destination=null;keys.add(d);const [dx,dz]=screenVectors[d];s=W.move(s,s.x+dx*.10,s.z+dz*.10);dirty=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{keys.delete(d);save()}}
-canvas.onpointerup=e=>{if(!R)return;const b=canvas.getBoundingClientRect();if(window.RiftFactory?.active()){window.RiftFactory.hit(R,(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);dirty=true;return}const px=(e.clientX-b.left)/b.width,py=(e.clientY-b.top)/b.height;if(window.RiftPortalUI?.tap(px,py))return;const p=R.ground(px,py);if(!p)return;const [x,z]=p;if(draft&&z<-1.65&&x>-3.8&&x<3.8){draft.selected=Math.max(0,Math.min(3,Math.round((x+2.85)/1.9)));refresh();dirty=true;return}destination=[Math.max(-3.48,Math.min(3.48,x)),Math.max(-2.72,Math.min(2.72,z))]};
+
+ // Canvas-native ability selector. Selection only; ability dispatch is a later layer.
+ const abilityNames=['Move','Grab','Throw','Portal','Phase'];
+ let equipped='Move',abilityOpen=false;
+ function abilityLayout(){return {x:Math.max(8,canvas.clientWidth-158),y:64,w:146,h:42}}
+ function abilityPaint(ctx){const {x,y,w,h}=abilityLayout();
+ function item(label,yy,active){ctx.fillStyle=active?'#40594f':'#17282e';ctx.strokeStyle=active?'#b7d6ba':'#46565a';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(x,yy,w,h,8);ctx.fill();ctx.stroke();ctx.fillStyle='#e9e5d6';ctx.font='600 15px system-ui';ctx.textBaseline='middle';ctx.fillText(label,x+12,yy+h/2)}
+ item(equipped+(abilityOpen?'  ▴':'  ▾'),y,true);
+ if(abilityOpen)abilityNames.forEach((name,i)=>item(name,y+h+4+i*(h+3),name===equipped));
+ }
+ function abilityTap(px,py){const {x,y,w,h}=abilityLayout(),xx=px*canvas.clientWidth,yy=py*canvas.clientHeight;
+ if(xx>=x&&xx<=x+w&&yy>=y&&yy<=y+h){abilityOpen=!abilityOpen;dirty=true;return true}
+ if(abilityOpen){const i=Math.floor((yy-y-h-4)/(h+3));if(xx>=x&&xx<=x+w&&i>=0&&i<abilityNames.length&&(yy-y-h-4)%(h+3)<h)equipped=abilityNames[i];abilityOpen=false;dirty=true;return true}
+ return false}
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&abilityOpen){abilityOpen=false;dirty=true}});
+
+canvas.onpointerup=e=>{if(!R)return;const b=canvas.getBoundingClientRect();if(abilityTap((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height))return;if(window.RiftFactory?.active()){window.RiftFactory.hit(R,(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);dirty=true;return}const px=(e.clientX-b.left)/b.width,py=(e.clientY-b.top)/b.height;if(window.RiftPortalUI?.tap(px,py))return;const p=R.ground(px,py);if(!p)return;const [x,z]=p;if(draft&&z<-1.65&&x>-3.8&&x<3.8){draft.selected=Math.max(0,Math.min(3,Math.round((x+2.85)/1.9)));refresh();dirty=true;return}destination=[Math.max(-3.48,Math.min(3.48,x)),Math.max(-2.72,Math.min(2.72,z))]};
 function camera(w,h){return {center:[0,.65,-.1],yaw,pitch,scale:Math.max(3.8,5.15/(w/h))}}
 function drawWorld(w,player=true,pick=false){
  if(w===0){R.draw(rooms.floor);R.draw(rooms.back);R.draw(rooms.side);for(const o of decor.slice(0,2))R.draw(model(o.asset),o)}
@@ -50,8 +66,8 @@ function drawWorld(w,player=true,pick=false){
  const a=W.anchor(s),m=model(a);if(!pick)R.shadow(m,a,true);R.draw(m,a);
  if(player){const p={x:s.x,z:s.z,angle:s.heading,y:Math.abs(Math.sin(walkTime))*0.025};if(!pick)R.shadow(parts.avatar,p);R.draw(parts.avatar,p)}
 }
-function render(){const t=performance.now(),[w,h]=R.resize(),l=W.layer(s),cam=camera(w,h);if(s.w===2&&window.RiftFactory?.active()){window.RiftPortalUI?.hideLabels();const n=window.RiftFactory.draw(R,w,h,parts);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU';return}
- window.RiftPortalUI?.previews();R.clear(w,h);R.view(0,0,w,h,cam,l.look);drawWorld(s.w);window.RiftPortalUI?.draw(s.w);const n=R.finish();$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU'}
+function render(){const t=performance.now(),[w,h]=R.resize(),l=W.layer(s),cam=camera(w,h);if(s.w===2&&window.RiftFactory?.active()){window.RiftPortalUI?.hideLabels();const n=window.RiftFactory.draw(R,w,h,parts);R.overlay(abilityPaint);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU';return}
+ window.RiftPortalUI?.previews();R.clear(w,h);R.view(0,0,w,h,cam,l.look);drawWorld(s.w);window.RiftPortalUI?.draw(s.w);const n=R.finish();R.overlay(abilityPaint);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU'}
 function frame(now){const dt=Math.min(.04,(now-last)/1000||0);last=now;let dx=0,dz=0;
  if(window.RiftFactory?.active()){keys.clear();destination=null}
  if(keys.size){for(const k of keys){dx+=screenVectors[k][0];dz+=screenVectors[k][1]}}
