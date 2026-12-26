@@ -12,3 +12,9 @@ Adds two network cartridges, not a new production system. Existing machines, pro
 
 ### 006.1 hotfix
 The initial 006 deployment's function crashed before authorization: Vercel's dependency tracer omitted coordinator/protocol.js when the server import carried a browser cache-busting query. Removed URL queries from the entire API import graph; browser entry points remain versioned. Added a regression test for traceable server imports and clearer client diagnostics for non-JSON platform failures. No keys or ledger records are changed. Production smoke check must call /api/factory (expect HTTP 405 JSON for GET) rather than just opening the static page.
+
+## 006.2 — remembered devices
+
+HQ and every network worker share the same browser station identifier but each role has its own signed device cookie. Enter each existing access code once and leave "Remember this device for 30 days" checked to keep it across tabs, reloads, and browser restarts (or uncheck for a browser session with a 12-hour server expiry). The code is not saved in browser storage; old tab-only codes migrate to a temporary cookie. "Forget this role" clears only that role's browser cookie. Clock in/out and job leases remain separate from device authentication. A private browsing session or clearing browser data can erase the remembered device.
+
+Cookies are HttpOnly, Secure, SameSite=Strict, host-only and signed, expire server-side, are bound to the existing station, and are invalidated by rotating either existing access code. No database migration, new environment variables, or changes to production data. Direct bearer-code API clients remain supported. Session-only commands bypass the ledger. Test with `npm test`; optional isolated browser scenario: `node tests/device-browser.cjs` (requires Chromium and Playwright).

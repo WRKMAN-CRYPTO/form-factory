@@ -1,4 +1,4 @@
-import {call,newWorkerId,configure,connected,setWorkerId} from '../client.js?v=4';
+import {call,newWorkerId,configure,connected,setWorkerId} from '../client.js?v=5';
 import {TEST_BLUEPRINT,TEST_MACHINE} from '../../coordinator/protocol.js?v=6.1';
 import {PRIME_MACHINE,startCheckpoint,advance} from '../../machines/prime.js?v=2.1';
 import {cartridge} from '../../machines/production.js?v=6';

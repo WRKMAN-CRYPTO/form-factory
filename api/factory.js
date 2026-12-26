@@ -1,12 +1,16 @@
 import {neon} from '@neondatabase/serverless';
-import {authorize,dispatch,seed} from '../network/core/engine.js';
+import {dispatch,seed} from '../network/core/engine.js';
+import {authorizeRequest,deviceCommand} from '../network/core/device-session.js';
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(req.method!=='POST')return res.status(405).json({error:'POST required'});
  try{
-  const actor=authorize(req.headers.authorization,{operator:process.env.FACTORY_OPERATOR_KEY,worker:process.env.FACTORY_WORKER_KEY},req.headers['x-station-key']);
-  const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
+  const keys={operator:process.env.FACTORY_OPERATOR_KEY,worker:process.env.FACTORY_WORKER_KEY};
+  let body;try{body=typeof req.body==='string'?JSON.parse(req.body):req.body}catch{return res.status(400).json({error:'Invalid JSON'});}
   if(!body||Buffer.byteLength(JSON.stringify(body))>150000)return res.status(400).json({error:'Command too large'});
+  const session=deviceCommand(req.headers,keys,body.command);
+  if(session){if(session.cookie)res.setHeader('Set-Cookie',session.cookie);return res.json(session.data);}
+  const actor=authorizeRequest(req.headers,keys);
   const sql=neon(process.env.DATABASE_URL);
   const store={
    async read(){
