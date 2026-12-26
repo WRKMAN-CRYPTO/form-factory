@@ -16,7 +16,9 @@ export async function call(command={type:'snapshot'}){
  if(!connected())throw new Error('Enter access code to connect');
  try{
   const r=await fetch('/api/factory',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key,'X-Station-Key':station},body:JSON.stringify({command,workerId}),signal:AbortSignal.timeout(12000),cache:'no-store'});
-  const data=await r.json();
+  // A platform crash can return HTML or plain text rather than our JSON envelope.
+  let data;try{data=await r.json()}catch{throw new Error('Coordinator returned an invalid response (HTTP '+r.status+'). Your access code was not rejected.')}
+  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Coordinator returned an invalid response.');
   if(!r.ok){
    if(r.status===401){stopped=true;sessionStorage.removeItem(storageKey);throw new Error('Access code rejected. Enter the code again.')}
    if(r.status>=500)throw new Error(data.error||'Coordinator unavailable');

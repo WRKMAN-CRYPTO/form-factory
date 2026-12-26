@@ -1,6 +1,6 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
-import {initialState,transition} from '../../coordinator/protocol.js?v=6';
-import {cartridges} from '../../machines/production.js?v=6';
+import {initialState,transition} from '../../coordinator/protocol.js';
+import {cartridges} from '../../machines/production.js';
 export const MAX_ORDERS=20,MAX_WORKERS=32;
 function installCartridges(s){let changed=false;for(const c of cartridges){if(!s.machines.some(m=>m.id===c.machine.id)){s.machines.push({...c.machine});changed=true}if(!s.blueprints.some(b=>b.id===c.blueprint.id)){s.blueprints.push({...c.blueprint});changed=true}}return changed}
 export const seed=()=>{const s=initialState('FORM-003');s.station.name='Network factory';installCartridges(s);return s};

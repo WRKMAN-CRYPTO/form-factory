@@ -9,3 +9,6 @@ Adds two network cartridges, not a new production system. Existing machines, pro
 - Visual quality is not automatically assessed. Read-only inspection passes only the profile recipe and checksum in a URL fragment to the original Work Room WebGL renderer. Original local selections are not read or changed; seed 77 and 488,862 scene triangles are checked. Export a single profile or the whole shipment.
 - Production remains under the existing 20-order pilot cap. Reload HQ/worker tabs following deployment.
 - Local test: npm test. Optional mobile Chromium end-to-end: node tests/perception-browser.cjs with Playwright and a working Chromium binary; it serves this repo and sibling work-room files using an isolated in-memory ledger. No production writes.
+
+### 006.1 hotfix
+The initial 006 deployment's function crashed before authorization: Vercel's dependency tracer omitted coordinator/protocol.js when the server import carried a browser cache-busting query. Removed URL queries from the entire API import graph; browser entry points remain versioned. Added a regression test for traceable server imports and clearer client diagnostics for non-JSON platform failures. No keys or ledger records are changed. Production smoke check must call /api/factory (expect HTTP 405 JSON for GET) rather than just opening the static page.

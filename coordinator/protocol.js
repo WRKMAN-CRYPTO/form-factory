@@ -1,6 +1,6 @@
 // FACTORY-002: deterministic state transitions; bounded prime artifact validation.
-import {PRIME_MACHINE,PRIME_BLUEPRINT,validLimit,startCheckpoint,verifyPrimeList} from "../machines/prime.js?v=2.1";
-import {cartridge} from "../machines/production.js?v=6";
+import {PRIME_MACHINE,PRIME_BLUEPRINT,validLimit,startCheckpoint,verifyPrimeList} from "../machines/prime.js";
+import {cartridge} from "../machines/production.js";
 export const VERSION = 2;
 export const LEASE_MS = 30000;
 export const TEST_MACHINE = Object.freeze({id:'protocol-fixture',name:'Protocol fixture',kind:'test',version:1});
