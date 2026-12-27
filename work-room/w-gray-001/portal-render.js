@@ -26,6 +26,8 @@ function roomModels(studio){
 function Renderer(canvas){
  const gl=canvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL unavailable');
  const shader=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
+ const surfaceOK=!!gl.getExtension('OES_standard_derivatives')&&!!root.SurfaceShader;
+ const surfaceSource=surfaceOK?root.SurfaceShader.FRAGMENT.replace('varying vec3 vP,vN;','').replace('void main(){','void surfaceMain(){').replace('vec3 p=vP,n=normalize(vN);','vec3 p=local,n=normalize(normal);').replace('perturb(n,p,height*filterBump)','perturb(n,world,height*filterBump)').replace('uniform vec3 baseColor,lightDir,toward;','uniform vec3 baseColor,lightDir,toward;').replace('#extension GL_OES_standard_derivatives : enable',''):'';
  const program=gl.createProgram();
  gl.attachShader(program,shader(gl.VERTEX_SHADER,`
  attribute vec3 pos,nor,rgb;uniform vec4 instance,orientation;uniform vec3 pivot;uniform float rigid;uniform vec3 scale,center,right,up,toward;uniform float viewScale,aspect,yOffset;
@@ -41,12 +43,15 @@ function Renderer(canvas){
  local=pos;color=rgb;
  }`));
  gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
- precision mediump float;varying vec3 color,world,normal,local;uniform vec3 lightTint,ambient,pickColor;uniform float mode,picking;uniform sampler2D portalImage;
+ ${surfaceOK?'#extension GL_OES_standard_derivatives : enable':''}
+ precision ${surfaceOK?'highp':'mediump'} float;varying vec3 color,world,normal,local;uniform vec3 lightTint,ambient,pickColor;uniform float mode,picking;uniform sampler2D portalImage;uniform float useSurface;
+ ${surfaceSource}
  void main(){
  if(picking>.5){gl_FragColor=vec4(pickColor,1.);return;}
  if(mode>3.5){gl_FragColor=texture2D(portalImage,local.xy+vec2(.5));return;}
  if(mode>2.5){float d=length(local.xz);float a=(1.-smoothstep(.85,1.,d))*smoothstep(.71,.82,d);gl_FragColor=vec4(.91,.74,.39,a*.92);return;}
  if(mode>1.5){float d=dot(local.xz,local.xz);gl_FragColor=vec4(.055,.047,.04,.27*pow(max(0.,1.-d),2.));return;}
+ ${surfaceOK?'if(useSurface>.5){surfaceMain();return;}':''}
  vec3 n=normalize(normal);float key=max(0.,dot(n,normalize(vec3(-.55,.79,.54))));
  vec3 lamp=vec3(-2.7,2.3,-2.4)-world;float l=max(0.,dot(n,normalize(lamp)))/(1.+.42*dot(lamp,lamp));
  vec3 col=color*(ambient+lightTint*(.29+.55*key)+vec3(.40,.18,.055)*l);
@@ -54,9 +59,9 @@ function Renderer(canvas){
  col+=grain*color;gl_FragColor=vec4(clamp(col,0.,1.),1.);
  }`));
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
- const at=['pos','nor','rgb'].map(k=>gl.getAttribLocation(program,k)),u=Object.fromEntries(['instance','scale','center','right','up','toward','viewScale','aspect','yOffset','lightTint','ambient','pickColor','mode','picking','portalImage','orientation','pivot','rigid'].map(k=>[k,gl.getUniformLocation(program,k)]));
+ const at=['pos','nor','rgb'].map(k=>gl.getAttribLocation(program,k)),u=Object.fromEntries(['instance','scale','center','right','up','toward','viewScale','aspect','yOffset','lightTint','ambient','pickColor','mode','picking','portalImage','orientation','pivot','rigid','useSurface','baseColor','lightDir','detail','structure','finish','floorMode','clay','colorOn','reliefOn','lightOn'].map(k=>[k,gl.getUniformLocation(program,k)]));
  const mesh=data=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);return{b,n:data.length/9}}
- function parse(m){let vs=[],d=[],c;for(const line of m.obj.split('\n')){const [op,...p]=line.split(' ');if(op==='v')vs.push(p.map(Number));else if(op==='usemtl'){const hex=m.palette[p[0]];c=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}else if(op==='f'){const [a,b,z]=p.map(i=>vs[Number(i)-1]),n=unit(cross(sub(b,a),sub(z,a)));for(const v of [a,b,z])d.push(...v,...n,...c)}}if(d.length!==m.inspection.triangles*27||d.some(v=>!Number.isFinite(v)))throw Error('Invalid FORM triangle stream');return {...mesh(d),bounds:m.inspection.bounds_m}}
+ function parse(m){let vs=[],d=[],c,region='default',runs=[];for(const line of m.obj.split('\n')){const [op,...p]=line.split(' ');if(op==='v')vs.push(p.map(Number));else if(op==='usemtl'){region=p[0];const hex=m.palette[region];c=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}else if(op==='f'){const [a,b,z]=p.map(i=>vs[Number(i)-1]),n=unit(cross(sub(b,a),sub(z,a)));const start=d.length/9,last=runs[runs.length-1];if(last?.region===region)last.count+=3;else runs.push({region,start,count:3});for(const v of [a,b,z])d.push(...v,...n,...c)}}if(d.length!==m.inspection.triangles*27||d.some(v=>!Number.isFinite(v)))throw Error('Invalid FORM triangle stream');return {...mesh(d),bounds:m.inspection.bounds_m,runs,profiles:m.profiles||null}}
  const disk=mesh([[-1,0,-1],[1,0,1],[1,0,-1],[-1,0,-1],[-1,0,1],[1,0,1]].flatMap(p=>[...p,0,1,0,0,0,0]));
  const plane=mesh([[-.5,-.5,0],[.5,-.5,0],[.5,.5,0],[-.5,-.5,0],[.5,.5,0],[-.5,.5,0]].flatMap(p=>[...p,0,0,1,1,1,1]));
  function target(w=256,h=256){const t=gl.createTexture(),f=gl.createFramebuffer(),d=gl.createRenderbuffer();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Portal framebuffer incomplete');gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);return {t,f,d,w,h}}
@@ -74,7 +79,7 @@ function Renderer(canvas){
  }
  function draw(m,o={},mode=0,id=0){const angle=(o.angle||0)*Math.PI/180,scale=o.size||[o.scale||1,o.scale||1,o.scale||1];gl.uniform4f(u.instance,o.x||0,o.z||0,Math.cos(angle),Math.sin(angle));gl.uniform3fv(u.scale,scale);gl.uniform1f(u.yOffset,o.y||0);gl.uniform1f(u.mode,mode);gl.uniform1f(u.rigid,o.q?1:0);gl.uniform4fv(u.orientation,o.q||[0,0,0,1]);gl.uniform3fv(u.pivot,o.pivot||[0,0,0]);gl.uniform3f(u.pickColor,(id&255)/255,((id>>8)&255)/255,((id>>16)&255)/255);
  gl.bindBuffer(gl.ARRAY_BUFFER,m.b);at.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12)});
- if(mode>=2&&mode<4){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)}gl.drawArrays(gl.TRIANGLES,0,m.n);if(mode>=2&&mode<4){gl.depthMask(true);gl.disable(gl.BLEND)}calls++;tris+=m.n/3}
+ if(mode>=2&&mode<4){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)}if(surfaceOK&&m.profiles&&mode===0&&!id){gl.uniform1f(u.useSurface,1);gl.uniform3fv(u.lightDir,[-.55,.79,.54]);for(const k of ['colorOn','reliefOn','lightOn'])gl.uniform1f(u[k],1);for(const k of ['floorMode','clay'])gl.uniform1f(u[k],0);for(const run of m.runs){const q=m.profiles[run.region];if(!q){gl.uniform1f(u.useSurface,0)}else{gl.uniform1f(u.useSurface,1);gl.uniform3fv(u.baseColor,[q.red,q.green,q.blue]);gl.uniform4fv(u.detail,[q.grain,q.grainScale,q.strata,q.layerScale]);gl.uniform4fv(u.structure,[q.fractures,q.veins,q.relief,q.roughness]);gl.uniform4fv(u.finish,[q.moss,q.mossScale,q.weathering,0])}gl.drawArrays(gl.TRIANGLES,run.start,run.count)}gl.uniform1f(u.useSurface,0)}else{gl.uniform1f(u.useSurface,0);gl.drawArrays(gl.TRIANGLES,0,m.n)}if(mode>=2&&mode<4){gl.depthMask(true);gl.disable(gl.BLEND)}calls++;tris+=m.n/3}
  function shadow(m,o,selected=false){const b=m.bounds,s=o.scale||1,rx=Math.max(.1,(b[0][1]-b[0][0])*s*.70),rz=Math.max(.1,(b[2][1]-b[2][0])*s*.70);draw(disk,{...o,q:null,pivot:null,y:.005,size:[rx,1,rz]},2);if(selected)draw(disk,{...o,q:null,pivot:null,y:.009,size:[rx*1.15,1,rz*1.15]},3)}
  function ground(px,py){if(!camera)return null;const c=camera,a=(px*2-1)*c.scale*c.aspect,b=(1-py*2)*c.scale;const p=c.center.map((v,i)=>v+a*c.right[i]+b*c.up[i]),t=-p[1]/c.toward[1];return [p[0]+t*c.toward[0],p[2]+t*c.toward[2]]}
  function read(px,py){const v=new Uint8Array(4);gl.readPixels(Math.max(0,Math.min(canvas.width-1,Math.floor(px*canvas.width))),Math.max(0,Math.min(canvas.height-1,Math.floor((1-py)*canvas.height))),1,1,gl.RGBA,gl.UNSIGNED_BYTE,v);return v[0]+256*v[1]+65536*v[2]}
