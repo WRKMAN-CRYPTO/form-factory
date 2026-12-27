@@ -1,10 +1,10 @@
 import '../../modules/kernels/surface-shader-001.js';
-export function createSurface(registry){
+export function createSurface(registry,artifact=null){
  const cv=document.createElement('canvas'),gl=cv.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});
  if(!gl||!gl.getExtension('OES_standard_derivatives'))throw Error('Surface WebGL unavailable');
  const shader=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,SurfaceShader.VERTEX));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,SurfaceShader.FRAGMENT));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
- const call=(c,...args)=>registry.invoke('rock','rock-genome-001',c,args),model=call('generate',call('founders','boulder')[0]);
+ const call=(c,...args)=>registry.invoke('rock','rock-genome-001',c,args),model=artifact||call('generate',call('founders','boulder')[0]);
  const v=[],f=[];for(const l of model.obj.split('\n')){const [op,...a]=l.trim().split(/\s+/);if(op==='v')v.push(a.map(Number));if(op==='f')f.push(a.map(x=>parseInt(x)-1))}
  const norm=v=>{const m=Math.hypot(...v)||1;return v.map(x=>x/m)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],sub=(a,b)=>a.map((x,i)=>x-b[i]);
  const smooth=v.map(()=>[0,0,0]),ns=f.map(t=>{const [a,b,c]=t.map(i=>v[i]),n=cross(sub(b,a),sub(c,a));for(const i of t)for(let j=0;j<3;j++)smooth[i][j]+=n[j];return norm(n)});
@@ -23,5 +23,5 @@ export function createSurface(registry){
  for(const [n,val] of Object.entries({scale:radius*1.12*Math.max(1,H/W),aspect:W/H,floorMode:0,clay:clay?1:0,colorOn:1,reliefOn:1,lightOn:1}))gl.uniform1f(u[n],val);
  gl.drawArrays(gl.TRIANGLES,0,data.length/6);ctx.drawImage(cv,x+4,y+24,w-8,h-28);
  }
- return {paint,triangles:f.length};
+ return {paint,triangles:f.length,dispose(){gl.deleteBuffer(b);gl.deleteProgram(p);gl.getExtension('WEBGL_lose_context')?.loseContext()}};
 }
