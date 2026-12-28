@@ -52,8 +52,34 @@ function importModel(record){if(importMeshes.has(record.id))return importMeshes.
  const set=()=>{profiles[region]=Object.hasOwn(p.regions||{},region)?p.regions[region]:p.material.profile;palette[region]=color(profiles[region]);lines.push('usemtl '+region)};set();
  for(const l of raw.split('\n')){const [op,...v]=l.trim().split(/\s+/);if(op==='v'){const xyz=v.map(Number);if(xyz.length!==3||xyz.some(x=>!Number.isFinite(x)))throw Error('Invalid vertex');verts.push(xyz);lines.push(l)}else if(op==='usemtl'){region=v[0];set()}else if(op==='f'){const ids=v.map(x=>parseInt(x));if(ids.length!==3||ids.some(x=>!Number.isInteger(x)||x<1||x>verts.length))throw Error('Invalid face');lines.push('f '+ids.join(' '));triangles++}}
  if(!triangles)throw Error('Empty mesh');const bounds=verts[0].map((_,i)=>[Math.min(...verts.map(v=>v[i])),Math.max(...verts.map(v=>v[i]))]);const m=R.parse({obj:lines.join('\n'),palette,profiles,inspection:{triangles,bounds_m:bounds}});importMeshes.set(record.id,m);return m}
-async function refreshImports(){try{const all=await readShelf();imports=all.filter(r=>r.module==='composition'&&r.payload?.geometry?.artifact?.obj&&r.payload?.material?.profile);perceptions=all.filter(r=>r.module==='perception'&&r.payload?.profile);perceptionIndex=0;importIndex=0;say(imports.length+' workshop compositions · same device')}catch(e){say('Shelf: '+e.message)}}
-function buildRows(){return [{label:'Look: '+(perceptions[perceptionIndex]?.name||'Refresh shelf'),run:()=>{if(perceptions.length){worldPerception.set(s.w,perceptions[perceptionIndex].payload);say('Applied '+perceptions[perceptionIndex].name);perceptionIndex=(perceptionIndex+1)%perceptions.length}}},{label:'Default look',run:()=>worldPerception.delete(s.w)},{label:'Refresh shelf',run:refreshImports},{label:imports[importIndex]?.name||'No artifact selected',run:()=>{if(imports.length)importIndex=(importIndex+1)%imports.length}},{label:'Place at player',run:()=>{const record=imports[importIndex];if(!record)return say('Refresh shelf first');try{importModel(record);placed.push({record,w:s.w,x:s.x,z:s.z,y:0,angle:0,scale:1});say('Placed '+record.name)}catch(e){say(e.message)}}},{label:'Remove last here',run:()=>{const i=placed.map(p=>p.w).lastIndexOf(s.w);if(i>=0)placed.splice(i,1)}}]}
+let landscapes=[],landscapeIndex=0,landscapeWorlds=new Map(),landscapeMeshes=new Map(),landscapeCatalog;
+async function installLandscape(){
+ const record=landscapes[landscapeIndex];if(!record)return say('Save a world in Module Gray and refresh shelf');
+ try{
+ const registry=landscapeCatalog??=(await import('../../modules/catalog.js')).createCatalog();
+ const a=record.payload,n=a.resolution,step=a.size/n,lines=[],palette={land:'#72865a',bank:'#9c9873',water:'#477b96'},meshes=[],instances=[],shared=new Map();
+ const add=(artifact)=>{const v=[],pal={...artifact.palette};let triangles=0;for(const line of artifact.obj.split('\n')){const [op,...p]=line.trim().split(/\s+/);if(op==='v')v.push(p.map(Number));if(op==='f')triangles++;if(op==='usemtl'&&!pal[p[0]])pal[p[0]]='#a3afa6'}const bounds=v[0].map((_,i)=>[Math.min(...v.map(p=>p[i])),Math.max(...v.map(p=>p[i]))]);const m=R.parse({obj:artifact.obj,palette:pal,inspection:{triangles,bounds_m:bounds}});meshes.push(m);return m};
+ const invoke=(id,version,cap,args)=>registry.invoke(id,version,cap,args);
+ const target=s.w;
+ try{
+ for(let j=0;j<=n;j++)for(let i=0;i<=n;i++)lines.push('v '+[i*step-a.size/2,a.grid[j*(n+1)+i],j*step-a.size/2].join(' '));
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const k=j*(n+1)+i+1;lines.push('usemtl '+(a.grid[k-1]<.45?'bank':'land'),'f '+[k,k+n+1,k+1].join(' '),'f '+[k+1,k+n+1,k+n+2].join(' '))}
+ const b=(n+1)**2;for(const [x,z] of [[-a.size/2,-a.size/2],[-a.size/2,a.size/2],[a.size/2,a.size/2],[a.size/2,-a.size/2]])lines.push('v '+[x,0,z].join(' '));lines.push('usemtl water','f '+[b+1,b+2,b+3].join(' '),'f '+[b+1,b+3,b+4].join(' '));
+ instances.push({mesh:add({obj:lines.join('\n'),palette}),o:{}});
+ const place=(mesh,p)=>instances.push({mesh,o:{x:p.x,y:p.y,z:p.z,scale:p.scale,angle:p.angle*180/Math.PI}});
+ for(const p of a.trees){const key=p.family+':'+p.variant;if(!shared.has(key)){const g=invoke('tree','tree-genome-001','founders',[p.family])[p.variant];shared.set(key,add(invoke('tree','tree-genome-001','generate',[g])))}place(shared.get(key),p)}
+ for(const p of a.rocks)place(add(invoke('rock','rock-genome-001','generate',[p.genome,{seed:p.seed}])),p);
+ const gs=invoke('grass','grass-genome-001','founders',[]);
+ for(const p of a.grass){const key='grass:'+p.type;if(!shared.has(key))shared.set(key,add(invoke('grass','grass-genome-001','generate',[gs[{'007':0,'003':1,'016':2}[p.type]]])));place(shared.get(key),p)}
+ }catch(e){for(const m of meshes)R.release(m);throw e}
+ const old=landscapeMeshes.get(target);if(old)for(const m of old.meshes)R.release(m);
+ landscapeMeshes.set(target,{meshes,instances,size:a.size});landscapeWorlds.set(target,record.id);say('Landscape: '+record.name+' · '+instances.length+' instances');
+ }catch(e){say('Landscape: '+e.message)}
+}
+window.riftLandscapeCamera=(id,cam)=>{const l=landscapeMeshes.get(id);return l?{...cam,center:[0,1,0],scale:Math.max(cam.scale,l.size*.55)}:cam};
+
+async function refreshImports(){try{const all=await readShelf();imports=all.filter(r=>r.module==='composition'&&r.payload?.geometry?.artifact?.obj&&r.payload?.material?.profile);landscapes=all.filter(r=>r.module==='world'&&r.payload?.grid&&r.payload?.trees);landscapeIndex=0;perceptions=all.filter(r=>r.module==='perception'&&r.payload?.profile);perceptionIndex=0;importIndex=0;say(imports.length+' workshop compositions · same device')}catch(e){say('Shelf: '+e.message)}}
+function buildRows(){return [{label:'Landscape: '+(landscapes[landscapeIndex]?.name||'Refresh shelf'),run:()=>{if(landscapes.length)landscapeIndex=(landscapeIndex+1)%landscapes.length}},{label:'Install landscape',run:installLandscape},{label:'Clear landscape',run:()=>{const l=landscapeMeshes.get(s.w);if(l)for(const m of l.meshes)R.release(m);landscapeMeshes.delete(s.w);landscapeWorlds.delete(s.w)}},{label:'Look: '+(perceptions[perceptionIndex]?.name||'Refresh shelf'),run:()=>{if(perceptions.length){worldPerception.set(s.w,perceptions[perceptionIndex].payload);say('Applied '+perceptions[perceptionIndex].name);perceptionIndex=(perceptionIndex+1)%perceptions.length}}},{label:'Default look',run:()=>worldPerception.delete(s.w)},{label:'Refresh shelf',run:refreshImports},{label:imports[importIndex]?.name||'No artifact selected',run:()=>{if(imports.length)importIndex=(importIndex+1)%imports.length}},{label:'Place at player',run:()=>{const record=imports[importIndex];if(!record)return say('Refresh shelf first');try{importModel(record);placed.push({record,w:s.w,x:s.x,z:s.z,y:0,angle:0,scale:1});say('Placed '+record.name)}catch(e){say(e.message)}}},{label:'Remove last here',run:()=>{const i=placed.map(p=>p.w).lastIndexOf(s.w);if(i>=0)placed.splice(i,1)}}]}
 
 const abilityNames=['Move','Grab','Throw','Portal','Phase','Interact','Build'];
  let equipped='Move',abilityOpen=false;
@@ -99,6 +125,7 @@ function portalRows(){const ui=window.RiftPortalUI,p=ui?.placement(),e=ui?.selec
 canvas.onpointerup=e=>{if(!R)return;const b=canvas.getBoundingClientRect();if(abilityTap((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height))return;if(window.RiftFactory?.active()){window.RiftFactory.hit(R,(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);dirty=true;return}const px=(e.clientX-b.left)/b.width,py=(e.clientY-b.top)/b.height;if(equipped==='Grab'||equipped==='Throw'||equipped==='Portal'){window.RiftPortalUI?.tap(px,py,equipped.toLowerCase());return}if(equipped!=='Move'&&equipped!=='Phase'&&equipped!=='Interact'&&window.RiftPortalUI?.tap(px,py))return;if(equipped==='Phase')return;const p=R.ground(px,py);if(!p)return;const [x,z]=p;if(equipped==='Interact'&&draft&&z<-1.65&&x>-3.8&&x<3.8){draft.selected=Math.max(0,Math.min(3,Math.round((x+2.85)/1.9)));refresh();dirty=true;return}destination=[Math.max(-3.48,Math.min(3.48,x)),Math.max(-2.72,Math.min(2.72,z))]};
 function camera(w,h){return {center:[0,.65,-.1],yaw,pitch,scale:Math.max(3.8,5.15/(w/h))}}
 function drawWorld(w,player=true,pick=false){
+ const landscape=landscapeMeshes.get(w);if(landscape){for(const i of landscape.instances)R.draw(i.mesh,i.o);return}
  if(w===0){R.draw(rooms.floor);R.draw(rooms.back);R.draw(rooms.side);for(const o of decor.slice(0,2))R.draw(model(o.asset),o)}
  else if(w===1){R.draw(parts.workfloor);R.draw(parts.workwall);if(w===s.w&&draft)for(let i=0;i<4;i++){const o={x:-2.85+i*1.9,z:-2.3,scale:.56,y:.17};const m=model(draft.candidates[i]);if(i===draft.selected&&!pick)R.draw(parts.receipt,{x:o.x,z:-1.7,scale:.65});R.draw(m,o)}}
  else if(w===2){R.draw(parts.factoryfloor);R.draw(parts.machinery);R.draw(parts.pedestal,{y:-.18});if(s.receipt)R.draw(parts.receipt,{x:2.9,y:1.3,z:-2.05})}
@@ -109,7 +136,7 @@ function drawWorld(w,player=true,pick=false){
 }
 function applyWorldPerception(id,w,h,cam,look,paint){try{R.perceive(worldPerception.get(id),w,h,cam,look,paint)}catch(e){say('Perception: '+e.message);worldPerception.delete(id)}}
 window.applyWorldPerception=applyWorldPerception;
-function render(){const t=performance.now(),[w,h]=R.resize(),l=W.layer(s),cam=camera(w,h);if(s.w===2&&window.RiftFactory?.active()){window.RiftPortalUI?.hideLabels();const n=window.RiftFactory.draw(R,w,h,parts);R.overlay(abilityPaint);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU';return}
+function render(){const t=performance.now(),[w,h]=R.resize(),l=W.layer(s),cam=window.riftLandscapeCamera(s.w,camera(w,h));if(s.w===2&&window.RiftFactory?.active()){window.RiftPortalUI?.hideLabels();const n=window.RiftFactory.draw(R,w,h,parts);R.overlay(abilityPaint);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU';return}
  window.RiftPortalUI?.previews();R.clear(w,h);R.view(0,0,w,h,cam,l.look);drawWorld(s.w);applyWorldPerception(s.w,w,h,cam,l.look,()=>drawWorld(s.w));window.RiftPortalUI?.draw(s.w);const n=R.finish();R.overlay(abilityPaint);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU'}
 function frame(now){if(canvasNotice&&now>=noticeUntil){canvasNotice='';dirty=true}const dt=Math.min(.04,(now-last)/1000||0);last=now;let dx=0,dz=0;
  if(window.RiftFactory?.active()){keys.clear();destination=null}
