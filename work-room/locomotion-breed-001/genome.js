@@ -1,4 +1,6 @@
-export const founders=[{name:'Feather',speed:2.5,accel:18,brake:24,traction:16},{name:'Iron',speed:2.1,accel:3,brake:3,traction:4},{name:'Glide',speed:2.5,accel:7,brake:.8,traction:1.5}];
-const bounds={speed:[1,2.5],accel:[1,25],brake:[.5,30],traction:[.5,20]};
+export const founders=[{name:'Feather',speed:6,accel:18,brake:24,traction:16},{name:'Iron',speed:3.5,accel:3,brake:3,traction:4},{name:'Glide',speed:5,accel:7,brake:.8,traction:1.5}];
+const bounds={speed:[2,9],accel:[1,25],brake:[.5,30],traction:[.5,20]};
 export function breed(parent,seed){let s=seed>>>0;const rand=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);return [parent,...Array.from({length:3},(_,i)=>{const g={name:'Child '+(i+1)};for(const [k,[lo,hi]] of Object.entries(bounds))g[k]=Math.max(lo,Math.min(hi,parent[k]*Math.exp((rand()-.5)*1.2)));return g})]}
 export function drive(v,x,z,dt,g){const m=Math.hypot(x,z),k=m>1?1/m:1;const tx=x*k*g.speed,tz=z*k*g.speed;const rate=m<.001?g.brake:g.accel;const f=1-Math.exp(-rate*dt);if(m>.001){const ux=x/m,uz=z/m,along=v[0]*ux+v[1]*uz;const lateral=1-Math.exp(-g.traction*dt);v[0]-=(v[0]-along*ux)*lateral;v[1]-=(v[1]-along*uz)*lateral;}v[0]+=(tx-v[0])*f;v[1]+=(tz-v[1])*f; if(Math.hypot(...v)<.005&&m<.001)v.fill(0);return v}
+
+export function advance(p,v,dt,blocked,ground){const n=Math.max(1,Math.ceil(Math.hypot(...v)*dt/.08));const h=dt/n;for(let i=0;i<n;i++){if(!blocked(p[0]+v[0]*h,p[2]))p[0]+=v[0]*h;else v[0]=0;if(!blocked(p[0],p[2]+v[1]*h))p[2]+=v[1]*h;else v[1]=0;p[3]=(p[3]||0)-9.81*h;p[1]+=p[3]*h;const y=ground(p[0],p[2]);if(p[1]<=y){p[1]=y;p[3]=0}}}
