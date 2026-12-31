@@ -14,5 +14,5 @@ const riftPresets=Object.fromEntries(Object.entries(presets).map(([name,p])=>[na
 function riftCamera(name,yaw,pitch,x,z,w,h){const p=riftPresets[name],c=resolve({...p,yaw,pitch,scale:Math.max(3.8,5.15/(w/h))},[x,0,z]);return {center:p.projection==='perspective'?c.center:[0,.65,-.1],yaw,pitch,scale:c.scale,projection:p.projection,fov:p.fov}}
 function look(name,yaw,pitch,dx,dy){return {yaw:yaw-dx*.009,pitch:name==='Top down'||name==='Side'?pitch:Math.max(-1.4,Math.min(1.55,pitch+dy*.009))}}
 function movement(x,z,yaw){return [x*Math.cos(yaw)+z*Math.sin(yaw),-x*Math.sin(yaw)+z*Math.cos(yaw)]}
-root.FormCamera=Object.freeze({presets,resolve,riftPresets,riftCamera,look,movement});
+root.FormCamera=Object.freeze({VERSION:'camera-001',presets,resolve,riftPresets,riftCamera,look,movement});
 })(globalThis);
