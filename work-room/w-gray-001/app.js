@@ -70,8 +70,8 @@ let landscapes=[],landscapeIndex=0,landscapeWorlds=new Map(),landscapeMeshes=new
 async function installLandscape(){
  const record=landscapes[landscapeIndex];if(!record)return say('Save a world in Module Gray and refresh shelf');
  try{
- const registry=landscapeCatalog??=(await import('../../modules/catalog.js')).createCatalog();
- const a=record.payload,n=a.resolution,step=a.size/n,lines=[],palette={land:'#72865a',bank:'#9c9873',water:'#477b96'},meshes=[],instances=[],shared=new Map();
+ const registry=await getRiftCatalog();
+ const a=(await import('./shelf.js?v=001')).restoreLandscape(registry,record),n=a.resolution,step=a.size/n,lines=[],palette={land:'#72865a',bank:'#9c9873',water:'#477b96'},meshes=[],instances=[],shared=new Map();
  const add=(artifact)=>{const v=[],pal={...artifact.palette};let triangles=0;for(const line of artifact.obj.split('\n')){const [op,...p]=line.trim().split(/\s+/);if(op==='v')v.push(p.map(Number));if(op==='f')triangles++;if(op==='usemtl'&&!pal[p[0]])pal[p[0]]='#a3afa6'}const bounds=v[0].map((_,i)=>[Math.min(...v.map(p=>p[i])),Math.max(...v.map(p=>p[i]))]);const m=R.parse({obj:artifact.obj,palette:pal,inspection:{triangles,bounds_m:bounds}});meshes.push(m);return m};
  const invoke=(id,version,cap,args)=>registry.invoke(id,version,cap,args);
  const target=s.w;
@@ -92,7 +92,10 @@ async function installLandscape(){
 }
 window.riftLandscapeCamera=(id,cam)=>{const l=landscapeMeshes.get(id);return l?{...cam,center:[0,1,0],scale:Math.max(cam.scale,l.size*.55)}:cam};
 
-async function refreshImports(){try{const all=await readShelf();imports=all.filter(r=>r.module==='composition'&&r.payload?.geometry?.artifact?.obj&&r.payload?.material?.profile);landscapes=all.filter(r=>r.module==='world'&&r.payload?.grid&&r.payload?.trees);landscapeIndex=0;perceptions=all.filter(r=>r.module==='perception'&&r.payload?.profile);perceptionIndex=0;importIndex=0;say(imports.length+' workshop compositions · same device')}catch(e){say('Shelf: '+e.message)}}
+let catalogPromise;
+function getRiftCatalog(){return catalogPromise??=(async()=>{const m=await import('../../modules/catalog.js?v=convergence-004');return m.createCatalog({storage:localStorage})})().catch(e=>{catalogPromise=null;throw e})}
+async function refreshImports(){try{const all=await readShelf(),registry=await getRiftCatalog(),shelf=await import('./shelf.js?v=001');const result=shelf.classifyShelf(all,registry);imports=result.imports;landscapes=result.landscapes;perceptions=result.perceptions;landscapeIndex=perceptionIndex=importIndex=0;say(imports.length+' workshop compositions · '+result.rejected.length+' rejected records')}catch(e){say('Shelf: '+e.message)}}
+
 function buildRows(){return [{label:'Landscape: '+(landscapes[landscapeIndex]?.name||'Refresh shelf'),run:()=>{if(landscapes.length)landscapeIndex=(landscapeIndex+1)%landscapes.length}},{label:'Install landscape',run:installLandscape},{label:'Clear landscape',run:()=>{const l=landscapeMeshes.get(s.w);if(l)for(const m of l.meshes)R.release(m);landscapeMeshes.delete(s.w);landscapeWorlds.delete(s.w)}},{label:'Look: '+(perceptions[perceptionIndex]?.name||'Refresh shelf'),run:()=>{if(perceptions.length){worldPerception.set(s.w,perceptions[perceptionIndex].payload);say('Applied '+perceptions[perceptionIndex].name);perceptionIndex=(perceptionIndex+1)%perceptions.length}}},{label:'Default look',run:()=>worldPerception.delete(s.w)},{label:'Refresh shelf',run:refreshImports},{label:imports[importIndex]?.name||'No artifact selected',run:()=>{if(imports.length)importIndex=(importIndex+1)%imports.length}},{label:'Place at player',run:()=>{const record=imports[importIndex];if(!record)return say('Refresh shelf first');try{importModel(record);placed.push({record,w:s.w,x:s.x,z:s.z,y:0,angle:0,scale:1});say('Placed '+record.name)}catch(e){say(e.message)}}},{label:'Remove last here',run:()=>{const i=placed.map(p=>p.w).lastIndexOf(s.w);if(i>=0)placed.splice(i,1)}}]}
 
 const abilityNames=['Move','Grab','Throw','Portal','Phase','Interact','Build'];
