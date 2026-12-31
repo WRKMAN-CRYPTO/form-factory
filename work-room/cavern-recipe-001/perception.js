@@ -1,6 +1,6 @@
 // Original Perception I/II shader passes extracted from their laboratories.
-import {generate} from '../geological-founder-001/founder.js';
-import {layout} from './layout.js';
+
+
 export function createPerception(registry,recipe){
 const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true});if(!gl)throw Error('Perception WebGL unavailable');
 const inst=gl.getExtension('ANGLE_instanced_arrays'),Colony=globalThis.Colony;
