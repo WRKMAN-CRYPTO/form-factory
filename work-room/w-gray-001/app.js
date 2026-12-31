@@ -1,5 +1,5 @@
 'use strict';
-const BUILD='014d', loadedVersions={};
+const BUILD='014e', loadedVersions={};
 async function trackedImport(name,url){const m=await import(url);loadedVersions[name]=m.VERSION||'unidentified';return m}
 function buildStatus(){return ['FORM '+BUILD,'Camera '+(FormCamera.VERSION||'unidentified'),'Input '+(FormInput.VERSION||'unidentified'),...['Body','Selection','Shelf','Catalog'].map(k=>k+' '+(loadedVersions[k]||'not loaded'))].join(' · ')}
 const W=WWorld,S=StudioScene,$=id=>document.getElementById(id),canvas=$('view'),KEY='form-w-gray-001';
@@ -122,7 +122,7 @@ function readShelf(){return new Promise((resolve,reject)=>{const q=indexedDB.ope
 function importModel(record){if(importMeshes.has(record.id))return importMeshes.get(record.id);const p=record.payload,raw=p.geometry.artifact.obj,lines=[],palette={},profiles=Object.create(null),verts=[];let region='default',triangles=0;const color=q=>'#'+['red','green','blue'].map(k=>Math.round(Math.max(0,Math.min(1,q[k]))*255).toString(16).padStart(2,'0')).join('');
  const set=()=>{profiles[region]=Object.hasOwn(p.regions||{},region)?p.regions[region]:p.material.profile;palette[region]=color(profiles[region]);lines.push('usemtl '+region)};set();
  for(const l of raw.split('\n')){const [op,...v]=l.trim().split(/\s+/);if(op==='v'){const xyz=v.map(Number);if(xyz.length!==3||xyz.some(x=>!Number.isFinite(x)))throw Error('Invalid vertex');verts.push(xyz);lines.push(l)}else if(op==='usemtl'){region=v[0];set()}else if(op==='f'){const ids=v.map(x=>parseInt(x));if(ids.length!==3||ids.some(x=>!Number.isInteger(x)||x<1||x>verts.length))throw Error('Invalid face');lines.push('f '+ids.join(' '));triangles++}}
- if(!triangles)throw Error('Empty mesh');const bounds=verts[0].map((_,i)=>[Math.min(...verts.map(v=>v[i])),Math.max(...verts.map(v=>v[i]))]);const m=R.parse({obj:lines.join('\n'),palette,profiles,inspection:{triangles,bounds_m:bounds}});importMeshes.set(record.id,m);return m}
+ if(!triangles)throw Error('Empty mesh');const bounds=verts[0].map((_,i)=>[Math.min(...verts.map(v=>v[i])),Math.max(...verts.map(v=>v[i]))]);const m=R.parse({obj:lines.join('\n'),palette,profiles:record.module==='geology'?null:profiles,inspection:{triangles,bounds_m:bounds}});importMeshes.set(record.id,m);return m}
 let landscapes=[],landscapeIndex=0,landscapeWorlds=new Map(),landscapeMeshes=new Map(),landscapeCatalog;
 async function installLandscape(record=landscapes[landscapeIndex],target=s.w,restoring=false){if(!record)return say('Save a world in Module Gray and refresh shelf');
  try{
