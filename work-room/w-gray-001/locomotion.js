@@ -1,5 +1,6 @@
 import {founders,drive} from '../locomotion-breed-001/genome.js?v=003';
 export {founders};
+export const VERSION='rift-locomotion-001';
 export function step(state,velocity,x,z,dt,genome,move){
  drive(velocity,x,z,dt,genome);
  const n=Math.max(1,Math.ceil(Math.hypot(...velocity)*dt/.08)),h=dt/n;
