@@ -13,11 +13,12 @@ const anchor=s=>s.scene.objects.find(a=>a.id===1);
 const worlds=s=>[...base,...s.extra];
 const layer=s=>worlds(s).find(a=>a.w===s.w);
 function create(){let scene=S.create();scene={...scene,objects:[{...scene.objects[0],x:0,z:0}],nextId:2};return {version:'form-w-001',w:0,x:0,z:1.86,heading:0,scene,extra:[],receipt:null,phaseCount:0}}
-function normalize(raw){
+function normalize(raw,position){
  if(raw?.version!=='form-w-001'||!Array.isArray(raw.extra)||raw.extra.length>9||!Number.isFinite(raw.x)||!Number.isFinite(raw.z))throw Error('Invalid W save');
  const scene=S.normalize(raw.scene);if(scene.objects.length!==1||scene.objects[0].id!==1||scene.objects[0].kind!=='table'||scene.objects[0].x!==0||scene.objects[0].z!==0)throw Error('Invalid shared anchor');
  const extra=raw.extra.map((a,i)=>({w:i+3,name:'World '+String(i+3).padStart(2,'0'),role:'inhabit',look:i%2?'day':'moon',description:'Open courtyard'}));
- const s={...create(),scene,extra,x:clamp(raw.x,-3.48,3.48),z:clamp(raw.z,-2.72,2.72),heading:Number.isFinite(raw.heading)?raw.heading:0,w:raw.w,phaseCount:Math.max(0,Math.floor(raw.phaseCount||0)),receipt:raw.receipt&&typeof raw.receipt.hash==='string'?raw.receipt:null};if(!layer(s))throw Error('Unknown W coordinate');return s
+ const loc=position?position(raw.x,raw.z):{x:clamp(raw.x,-3.48,3.48),z:clamp(raw.z,-2.72,2.72)};
+ const s={...create(),scene,extra,...loc,heading:Number.isFinite(raw.heading)?raw.heading:0,w:raw.w,phaseCount:Math.max(0,Math.floor(raw.phaseCount||0)),receipt:raw.receipt&&typeof raw.receipt.hash==='string'?raw.receipt:null};if(!layer(s))throw Error('Unknown W coordinate');return s
 }
 function phase(s,w){if(!worlds(s).some(a=>a.w===w))throw Error('Unknown W coordinate');return w===s.w?s:{...s,w,phaseCount:s.phaseCount+1}}
 function newWorld(s){if(s.extra.length>=9)throw Error('Nine additional worlds maximum');const w=s.extra.length+3;return phase({...s,extra:[...s.extra,{w,name:'World '+String(w).padStart(2,'0'),role:'inhabit',look:(w-3)%2?'day':'moon',description:'Open courtyard'}]},w)}
@@ -33,3 +34,4 @@ function verify(s,engine=studio){requireRole(s,'verify');const a=anchor(s),m=S.m
 const receiptCurrent=s=>s.receipt?.hash===identity(s);
 const api={create,normalize,anchor,worlds,layer,phase,newWorld,move,near,brood,adopt,verify,identity,receiptCurrent};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WWorld=api;
 })(globalThis);
+
