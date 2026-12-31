@@ -1,9 +1,12 @@
 'use strict';
 const W=WWorld,S=StudioScene,$=id=>document.getElementById(id),canvas=$('view'),KEY='form-w-gray-001';
 let s=W.create(),draft=null,destination=null,keys=new Set(),R,rooms,parts,modelCache=new Map(),last=0,dirty=true,head=0,walkTime=0,spread=.50,saveAt=0,wasNear=null;
-let bodyVelocity=[0,0],bodyModule=null,bodyIndex=-1,bodyLoading=false,savedBodies=[];
-async function cycleBody(){if(bodyLoading)return;bodyLoading=true;try{bodyModule??=await import('./locomotion.js?v=001');bodyIndex=bodyIndex>=bodyChoices().length-1?-1:bodyIndex+1;stopInput();say('Locomotion: '+bodyName())}catch(e){say('Locomotion: '+e.message)}finally{bodyLoading=false;dirty=true}}
+let bodyVelocity=[0,0],bodyModule=null,bodyIndex=-1,bodyLoading=false,savedBodies=[],bodyIdentity=null,bodyRestoring=false;
+async function cycleBody(){if(bodyLoading||bodyRestoring)return;bodyLoading=true;try{bodyIdentity??=await import('./body-selection.js?v=001');bodyModule??=await import('./locomotion.js?v=001');bodyIndex=bodyIndex>=bodyChoices().length-1?-1:bodyIndex+1;stopInput();persistBody();say('Locomotion: '+bodyName())}catch(e){say('Locomotion: '+e.message)}finally{bodyLoading=false;dirty=true}}
 function bodyChoices(){return [...(bodyModule?.founders||[]),...savedBodies.map(r=>({...r.payload.genome,name:r.name,artifactId:r.id}))]}
+const BODY_KEY='form-rift-body-001';
+function persistBody(){try{localStorage.setItem(BODY_KEY,JSON.stringify(bodyIdentity.identity(bodyChoices()[bodyIndex])))}catch(e){say('Body save unavailable: '+e.message)}}
+async function restoreBody(){bodyRestoring=true;try{bodyIdentity=await import('./body-selection.js?v=001');const ref=JSON.parse(localStorage.getItem(BODY_KEY)||'null');if(!ref||ref.kind==='classic')return;bodyModule??=await import('./locomotion.js?v=001');if(ref.kind==='artifact'){const all=await readShelf(),registry=await getRiftCatalog(),shelf=await import('./shelf.js?v=002');savedBodies=shelf.classifyShelf(all,registry).bodies}bodyIndex=bodyIdentity.resolveBody(bodyChoices(),ref);stopInput();say(bodyIndex<0?'Saved body unavailable; using Classic':'Restored body: '+bodyName())}catch(e){bodyIndex=-1;say('Body restore: '+e.message)}finally{bodyRestoring=false;dirty=true}}
 function bodyName(){return bodyIndex<0?'Classic':bodyChoices()[bodyIndex]?.name||'Classic'}
 let yaw=.60,pitch=.67,camMode='Isometric',input=FormInput.create(),stick=input.stick,skipTap=new Set();
 const cameraModes=Object.keys(FormCamera.riftPresets);
@@ -168,6 +171,6 @@ function frame(now){if(canvasNotice&&now>=noticeUntil){canvasNotice='';dirty=tru
  window.RiftPortalUI?.tick(dt);
  if(dirty){dirty=false;try{render()}catch(e){say('Render error: '+e.message);return}}requestAnimationFrame(frame)
 }
-try{R=PortalRender.Renderer(canvas);rooms=Object.fromEntries(Object.entries(PortalRender.roomModels(FORM.studio)).map(([k,v])=>[k,R.parse(v)]));parts=Object.fromEntries(Object.entries(WModels(FORM.studio)).map(([k,v])=>[k,R.parse(v)]));worldNav();refresh();save();new ResizeObserver(()=>dirty=true).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();say('Graphics context lost. Reload to restore local save.')});requestAnimationFrame(frame)}catch(e){say('Startup error: '+e.message)}
+try{R=PortalRender.Renderer(canvas);rooms=Object.fromEntries(Object.entries(PortalRender.roomModels(FORM.studio)).map(([k,v])=>[k,R.parse(v)]));parts=Object.fromEntries(Object.entries(WModels(FORM.studio)).map(([k,v])=>[k,R.parse(v)]));worldNav();refresh();save();new ResizeObserver(()=>dirty=true).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();say('Graphics context lost. Reload to restore local save.')});requestAnimationFrame(frame);restoreBody()}catch(e){say('Startup error: '+e.message)}
 
 window.RiftRuntime={invalidate(){dirty=true},refresh(){refresh();dirty=true},renderer:()=>R};
