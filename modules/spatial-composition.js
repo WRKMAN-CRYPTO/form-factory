@@ -5,7 +5,12 @@ export function instance(raw){
  if(!raw||!nonempty(raw.id)||!nonempty(raw.artifactId)||!Number.isSafeInteger(raw.w)||raw.w<0)throw Error('Invalid spatial identity');
  const {x=0,y=0,z=0,angle=0,scale=1}=raw;
  if(![x,y,z,angle,scale].every(Number.isFinite)||scale<=0)throw Error('Invalid spatial transform');
- return {id:raw.id,artifactId:raw.artifactId,w:raw.w,x,y,z,angle,scale};
+ const result={id:raw.id,artifactId:raw.artifactId,w:raw.w,x,y,z,angle,scale};
+ if(raw.q!==undefined){
+  if(!Array.isArray(raw.q)||raw.q.length!==4||!raw.q.every(Number.isFinite)||Math.abs(Math.hypot(...raw.q)-1)>1e-6)throw Error('Invalid spatial orientation');
+  result.q=[...raw.q];
+ }
+ return result;
 }
 export function normalize(raw){
  if(raw?.schema!==VERSION||!Array.isArray(raw.instances))throw Error('Invalid spatial composition');
@@ -22,3 +27,4 @@ export function update(s,id,patch){
 }
 export const remove=(s,id)=>normalize({...s,instances:s.instances.filter(i=>i.id!==id)});
 export const atWorld=(s,w)=>s.instances.filter(i=>i.w===w);
+
