@@ -14,7 +14,8 @@ canvas.addEventListener('pointerdown',e=>{skipTap.delete(e.pointerId);const b=ca
 canvas.addEventListener('pointermove',e=>{if(e.buttons===0){releaseInput(e);return}if(e.pointerId===stick.id){stickUpdate(e);return}if(input.look?.id!==e.pointerId)return;const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(!skipTap.has(e.pointerId)&&Math.hypot(x-input.look.x,y-input.look.y)<7)return;skipTap.add(e.pointerId);({yaw,pitch}=FormCamera.look(camMode,yaw,pitch,x-input.look.x,y-input.look.y));input.updateLook(e.pointerId,x,y);dirty=true});
 for(const type of ['pointerup','pointercancel'])window.addEventListener(type,releaseInput,true);
 canvas.addEventListener('lostpointercapture',releaseInput);
-for(const type of ['touchend','touchcancel'])window.addEventListener(type,e=>{if(!e.touches.length)stopInput()},{capture:true,passive:true});
+window.addEventListener('touchend',e=>{if(!e.touches.length){input.reset();keys.clear();destination=null;dirty=true}},{capture:true,passive:true});
+window.addEventListener('touchcancel',e=>{if(!e.touches.length)stopInput()},{capture:true,passive:true});
 for(const type of ['blur','pagehide','resize','contextmenu'])window.addEventListener(type,stopInput);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopInput()});
 function paintJoystick(ctx){if(window.RiftFactory?.active())return;const x=57,y=canvas.clientHeight-62;ctx.beginPath();ctx.arc(x,y,48,0,Math.PI*2);ctx.fillStyle='#23383ecc';ctx.fill();ctx.strokeStyle='#6b8989';ctx.stroke();ctx.beginPath();ctx.arc(x+stick.x*32,y+stick.z*32,19,0,Math.PI*2);ctx.fillStyle='#8db4a5';ctx.fill()}
