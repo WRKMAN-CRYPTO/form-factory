@@ -1,4 +1,5 @@
 import {validateArtifact,restoreArtifact} from '../../modules/artifact-contract.js';
+export const VERSION='shelf-002';
 export function classifyShelf(records,registry){
  const imports=[],landscapes=[],perceptions=[],bodies=[],rejected=[];
  for(const raw of records){try{
