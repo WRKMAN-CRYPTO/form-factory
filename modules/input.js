@@ -11,5 +11,5 @@ function create(){
  function reset(){Object.assign(stick,{id:null,x:0,z:0});look=null}
  return {stick,get look(){return look},claimStick,claimLook,updateStick,updateLook,release,reset};
 }
-root.FormInput=Object.freeze({analog,create});
+root.FormInput=Object.freeze({VERSION:'input-001',analog,create});
 })(globalThis);
