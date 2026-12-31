@@ -16,11 +16,11 @@ import './kernels/surface-001.js';
 import './kernels/corridor-001.js';
 import './kernels/world-gray-001.js';
 import './kernels/vigil-bloodline-001.js';
- // Static catalog; each createCatalog call has independent lifecycle state.
+ // Static catalog; optional storage shares durable lifecycle decisions.
 const G=globalThis;
 export const VERSION='catalog-001';
-export function createCatalog(){
- const r=G.FormRegistry.create(), studio=G.FORM.studio;
+export function createCatalog(options={}){
+ const r=G.FormRegistry.create(options), studio=G.FORM.studio;
  for(const [id,k,seeded,familyFounders] of [
  ['tree',G.Tree,true,true],['table',G.Table,false,false],['chair',G.Chair,false,false],
  ['rock',G.Rock,true,true],['grass',G.Grass,true,false]
