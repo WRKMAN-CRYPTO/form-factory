@@ -2,13 +2,13 @@
 const W=WWorld,S=StudioScene,$=id=>document.getElementById(id),canvas=$('view'),KEY='form-w-gray-001';
 let s=W.create(),draft=null,destination=null,keys=new Set(),R,rooms,parts,modelCache=new Map(),last=0,dirty=true,head=0,walkTime=0,spread=.50,saveAt=0,wasNear=null;
 let yaw=.60,pitch=.67,camMode='Isometric',stick={id:null,x:0,z:0},lookDrag=null,skipTap=new Set();
-const cameraModes=['Isometric','First person','Third person','Side','Top down','Free'];
-function selectCamera(n){camMode=n;yaw=n==='Isometric'?.60:n==='Side'?Math.PI/2:0;pitch=n==='Isometric'?.67:n==='Third person'?.25:n==='Top down'?Math.PI/2:n==='Free'?.45:0;stopInput();dirty=true}
+const cameraModes=Object.keys(FormCamera.riftPresets);
+function selectCamera(n){camMode=n;({yaw,pitch}=FormCamera.riftPresets[n]);stopInput();dirty=true}
 function stopInput(){stick={id:null,x:0,z:0};lookDrag=null;keys.clear();destination=null;dirty=true}
 function stickUpdate(e){const b=canvas.getBoundingClientRect(),x=(e.clientX-b.left-57)/40,z=(e.clientY-b.top-(canvas.clientHeight-62))/40,m=Math.hypot(x,z),k=m<=.12?0:(Math.min(1,m)-.12)/(.88*m);stick.x=x*k;stick.z=z*k;dirty=true}
 function releaseInput(e){if(e.pointerId===stick.id){stick={id:null,x:0,z:0};dirty=true;save()}if(lookDrag?.id===e.pointerId)lookDrag=null}
 canvas.addEventListener('pointerdown',e=>{skipTap.delete(e.pointerId);const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(stick.id===null&&Math.hypot(x-57,y-(canvas.clientHeight-62))<=55&&!window.RiftFactory?.active()){stick.id=e.pointerId;skipTap.add(e.pointerId);destination=null;stickUpdate(e);try{canvas.setPointerCapture(e.pointerId)}catch{}return}if(x<abilityLayout().x&&y>100&&!window.RiftFactory?.active()&&!lookDrag){lookDrag={id:e.pointerId,x,y};try{canvas.setPointerCapture(e.pointerId)}catch{}}});
-canvas.addEventListener('pointermove',e=>{if(e.buttons===0){releaseInput(e);return}if(e.pointerId===stick.id){stickUpdate(e);return}if(lookDrag?.id!==e.pointerId)return;const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(!skipTap.has(e.pointerId)&&Math.hypot(x-lookDrag.x,y-lookDrag.y)<7)return;skipTap.add(e.pointerId);yaw-=(x-lookDrag.x)*.009;if(camMode!=='Top down'&&camMode!=='Side')pitch=Math.max(-1.4,Math.min(1.55,pitch+(y-lookDrag.y)*.009));lookDrag={id:e.pointerId,x,y};dirty=true});
+canvas.addEventListener('pointermove',e=>{if(e.buttons===0){releaseInput(e);return}if(e.pointerId===stick.id){stickUpdate(e);return}if(lookDrag?.id!==e.pointerId)return;const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(!skipTap.has(e.pointerId)&&Math.hypot(x-lookDrag.x,y-lookDrag.y)<7)return;skipTap.add(e.pointerId);({yaw,pitch}=FormCamera.look(camMode,yaw,pitch,x-lookDrag.x,y-lookDrag.y));lookDrag={id:e.pointerId,x,y};dirty=true});
 for(const type of ['pointerup','pointercancel'])window.addEventListener(type,releaseInput,true);
 canvas.addEventListener('lostpointercapture',releaseInput);
 for(const type of ['touchend','touchcancel'])window.addEventListener(type,e=>{if(!e.touches.length)stopInput()},{capture:true,passive:true});
@@ -140,7 +140,7 @@ function portalRows(){const ui=window.RiftPortalUI,p=ui?.placement(),e=ui?.selec
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(abilityOpen||phaseOpen)){abilityOpen=false;phaseOpen=false;dirty=true}});
 
 canvas.onpointerup=e=>{if(skipTap.delete(e.pointerId))return;if(!R)return;const b=canvas.getBoundingClientRect();if(abilityTap((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height))return;if(window.RiftFactory?.active()){window.RiftFactory.hit(R,(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);dirty=true;return}const px=(e.clientX-b.left)/b.width,py=(e.clientY-b.top)/b.height;if(equipped==='Grab'||equipped==='Throw'||equipped==='Portal'){window.RiftPortalUI?.tap(px,py,equipped.toLowerCase());return}if(equipped!=='Move'&&equipped!=='Phase'&&equipped!=='Interact'&&window.RiftPortalUI?.tap(px,py))return;if(equipped==='Phase')return;const p=R.ground(px,py);if(!p)return;const [x,z]=p;if(equipped==='Interact'&&draft&&z<-1.65&&x>-3.8&&x<3.8){draft.selected=Math.max(0,Math.min(3,Math.round((x+2.85)/1.9)));refresh();dirty=true;return}destination=[Math.max(-3.48,Math.min(3.48,x)),Math.max(-2.72,Math.min(2.72,z))]};
-function camera(w,h){const scale=Math.max(3.8,5.15/(w/h)),perspective=['First person','Third person','Free'].includes(camMode),distance=camMode==='First person'?0:camMode==='Third person'?4:9,eye=camMode==='First person'?1.55:1.3,t=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];return {center:perspective?[s.x+t[0]*distance,eye+t[1]*distance,s.z+t[2]*distance]:[0,.65,-.1],yaw,pitch,scale,projection:perspective?'perspective':'orthographic',fov:camMode==='First person'?75:65}}
+function camera(w,h){return FormCamera.riftCamera(camMode,yaw,pitch,s.x,s.z,w,h)}
 function drawWorld(w,player=true,pick=false){
  const landscape=landscapeMeshes.get(w);if(landscape){for(const i of landscape.instances)R.draw(i.mesh,i.o);return}
  if(w===0){R.draw(rooms.floor);R.draw(rooms.back);R.draw(rooms.side);for(const o of decor.slice(0,2))R.draw(model(o.asset),o)}
@@ -157,7 +157,7 @@ function render(){const t=performance.now(),[w,h]=R.resize(),l=W.layer(s),cam=ca
  window.RiftPortalUI?.previews();R.clear(w,h);R.view(0,0,w,h,viewCam,l.look);drawWorld(s.w);applyWorldPerception(s.w,w,h,viewCam,l.look,()=>drawWorld(s.w));window.RiftPortalUI?.draw(s.w);const n=R.finish();R.overlay(abilityPaint);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU'}
 function frame(now){if(canvasNotice&&now>=noticeUntil){canvasNotice='';dirty=true}const dt=Math.min(.04,(now-last)/1000||0);last=now;let dx=0,dz=0;
  if(window.RiftFactory?.active()){stopInput()}
- if(stick.id!==null){dx=stick.x*Math.cos(yaw)+stick.z*Math.sin(yaw);dz=-stick.x*Math.sin(yaw)+stick.z*Math.cos(yaw)}else if(keys.size){for(const k of keys){const [x,z]={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[k];dx+=x*Math.cos(yaw)+z*Math.sin(yaw);dz+=-x*Math.sin(yaw)+z*Math.cos(yaw)}}
+ if(stick.id!==null){[dx,dz]=FormCamera.movement(stick.x,stick.z,yaw)}else if(keys.size){for(const k of keys){const [x,z]={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[k];const [mx,mz]=FormCamera.movement(x,z,yaw);dx+=mx;dz+=mz}}
  else if(destination){dx=destination[0]-s.x;dz=destination[1]-s.z;if(Math.hypot(dx,dz)<.06){destination=null;dx=dz=0}}
  const len=Math.hypot(dx,dz);if(len){const speed=stick.id!==null?2.5*dt*Math.min(1,len):Math.min(2.7*dt,keys.size?Infinity:len),prev=s;s=W.move(s,s.x+dx/len*speed,s.z+dz/len*speed);const moved=Math.hypot(s.x-prev.x,s.z-prev.z);if(moved<.0001&&!keys.size)destination=null;if(moved){walkTime+=dt*14;dirty=true;updateCoords();if(W.near(s)!==wasNear)refresh();if(now-saveAt>500){save();saveAt=now}}}
  window.RiftPortalUI?.tick(dt);
