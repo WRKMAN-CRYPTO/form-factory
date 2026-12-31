@@ -1,4 +1,4 @@
-import {registerGeology} from './geology.js';
+import {registerGeology,registerGeologyBloodline} from './geology.js';
 import {registerLocomotion} from './locomotion.js';
 import './registry.js';
 import './geometry.js';
@@ -35,6 +35,7 @@ export function createCatalog(options={}){
  G.FormVigil.registerVigil(r,G.VigilBloodline001);
  registerLocomotion(r);
  registerGeology(r);
+ registerGeologyBloodline(r);
  for(const e of r.discover({lifecycle:'all'}))r.check(e.id,e.version);
  return r;
 }
