@@ -1,14 +1,14 @@
 'use strict';
 const W=WWorld,S=StudioScene,$=id=>document.getElementById(id),canvas=$('view'),KEY='form-w-gray-001';
 let s=W.create(),draft=null,destination=null,keys=new Set(),R,rooms,parts,modelCache=new Map(),last=0,dirty=true,head=0,walkTime=0,spread=.50,saveAt=0,wasNear=null;
-let yaw=.60,pitch=.67,camMode='Isometric',stick={id:null,x:0,z:0},lookDrag=null,skipTap=new Set();
+let yaw=.60,pitch=.67,camMode='Isometric',input=FormInput.create(),stick=input.stick,skipTap=new Set();
 const cameraModes=Object.keys(FormCamera.riftPresets);
 function selectCamera(n){camMode=n;({yaw,pitch}=FormCamera.riftPresets[n]);stopInput();dirty=true}
-function stopInput(){stick={id:null,x:0,z:0};lookDrag=null;keys.clear();destination=null;dirty=true}
-function stickUpdate(e){const b=canvas.getBoundingClientRect(),x=(e.clientX-b.left-57)/40,z=(e.clientY-b.top-(canvas.clientHeight-62))/40,m=Math.hypot(x,z),k=m<=.12?0:(Math.min(1,m)-.12)/(.88*m);stick.x=x*k;stick.z=z*k;dirty=true}
-function releaseInput(e){if(e.pointerId===stick.id){stick={id:null,x:0,z:0};dirty=true;save()}if(lookDrag?.id===e.pointerId)lookDrag=null}
-canvas.addEventListener('pointerdown',e=>{skipTap.delete(e.pointerId);const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(stick.id===null&&Math.hypot(x-57,y-(canvas.clientHeight-62))<=55&&!window.RiftFactory?.active()){stick.id=e.pointerId;skipTap.add(e.pointerId);destination=null;stickUpdate(e);try{canvas.setPointerCapture(e.pointerId)}catch{}return}if(x<abilityLayout().x&&y>100&&!window.RiftFactory?.active()&&!lookDrag){lookDrag={id:e.pointerId,x,y};try{canvas.setPointerCapture(e.pointerId)}catch{}}});
-canvas.addEventListener('pointermove',e=>{if(e.buttons===0){releaseInput(e);return}if(e.pointerId===stick.id){stickUpdate(e);return}if(lookDrag?.id!==e.pointerId)return;const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(!skipTap.has(e.pointerId)&&Math.hypot(x-lookDrag.x,y-lookDrag.y)<7)return;skipTap.add(e.pointerId);({yaw,pitch}=FormCamera.look(camMode,yaw,pitch,x-lookDrag.x,y-lookDrag.y));lookDrag={id:e.pointerId,x,y};dirty=true});
+function stopInput(){input.reset();keys.clear();destination=null;dirty=true}
+function stickUpdate(e){const b=canvas.getBoundingClientRect();input.updateStick(e.pointerId,(e.clientX-b.left-57)/40,(e.clientY-b.top-(canvas.clientHeight-62))/40);dirty=true}
+function releaseInput(e){if(input.release(e.pointerId)){dirty=true;save()}}
+canvas.addEventListener('pointerdown',e=>{skipTap.delete(e.pointerId);const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(stick.id===null&&Math.hypot(x-57,y-(canvas.clientHeight-62))<=55&&!window.RiftFactory?.active()){if(!input.claimStick(e.pointerId))return;skipTap.add(e.pointerId);destination=null;stickUpdate(e);try{canvas.setPointerCapture(e.pointerId)}catch{}return}if(x<abilityLayout().x&&y>100&&!window.RiftFactory?.active()&&!input.look){if(!input.claimLook(e.pointerId,x,y))return;try{canvas.setPointerCapture(e.pointerId)}catch{}}});
+canvas.addEventListener('pointermove',e=>{if(e.buttons===0){releaseInput(e);return}if(e.pointerId===stick.id){stickUpdate(e);return}if(input.look?.id!==e.pointerId)return;const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(!skipTap.has(e.pointerId)&&Math.hypot(x-input.look.x,y-input.look.y)<7)return;skipTap.add(e.pointerId);({yaw,pitch}=FormCamera.look(camMode,yaw,pitch,x-input.look.x,y-input.look.y));input.updateLook(e.pointerId,x,y);dirty=true});
 for(const type of ['pointerup','pointercancel'])window.addEventListener(type,releaseInput,true);
 canvas.addEventListener('lostpointercapture',releaseInput);
 for(const type of ['touchend','touchcancel'])window.addEventListener(type,e=>{if(!e.touches.length)stopInput()},{capture:true,passive:true});
