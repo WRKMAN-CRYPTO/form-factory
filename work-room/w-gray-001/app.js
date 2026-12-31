@@ -1,9 +1,10 @@
 'use strict';
 const W=WWorld,S=StudioScene,$=id=>document.getElementById(id),canvas=$('view'),KEY='form-w-gray-001';
 let s=W.create(),draft=null,destination=null,keys=new Set(),R,rooms,parts,modelCache=new Map(),last=0,dirty=true,head=0,walkTime=0,spread=.50,saveAt=0,wasNear=null;
-let bodyVelocity=[0,0],bodyModule=null,bodyIndex=-1,bodyLoading=false;
-async function cycleBody(){if(bodyLoading)return;bodyLoading=true;try{bodyModule??=await import('./locomotion.js?v=001');bodyIndex=bodyIndex>=bodyModule.founders.length-1?-1:bodyIndex+1;stopInput();say('Locomotion: '+bodyName())}catch(e){say('Locomotion: '+e.message)}finally{bodyLoading=false;dirty=true}}
-function bodyName(){return bodyIndex<0?'Classic':bodyModule.founders[bodyIndex].name}
+let bodyVelocity=[0,0],bodyModule=null,bodyIndex=-1,bodyLoading=false,savedBodies=[];
+async function cycleBody(){if(bodyLoading)return;bodyLoading=true;try{bodyModule??=await import('./locomotion.js?v=001');bodyIndex=bodyIndex>=bodyChoices().length-1?-1:bodyIndex+1;stopInput();say('Locomotion: '+bodyName())}catch(e){say('Locomotion: '+e.message)}finally{bodyLoading=false;dirty=true}}
+function bodyChoices(){return [...(bodyModule?.founders||[]),...savedBodies.map(r=>({...r.payload.genome,name:r.name,artifactId:r.id}))]}
+function bodyName(){return bodyIndex<0?'Classic':bodyChoices()[bodyIndex]?.name||'Classic'}
 let yaw=.60,pitch=.67,camMode='Isometric',input=FormInput.create(),stick=input.stick,skipTap=new Set();
 const cameraModes=Object.keys(FormCamera.riftPresets);
 function selectCamera(n){camMode=n;({yaw,pitch}=FormCamera.riftPresets[n]);stopInput();dirty=true}
@@ -75,7 +76,7 @@ async function installLandscape(){
  const record=landscapes[landscapeIndex];if(!record)return say('Save a world in Module Gray and refresh shelf');
  try{
  const registry=await getRiftCatalog();
- const a=(await import('./shelf.js?v=001')).restoreLandscape(registry,record),n=a.resolution,step=a.size/n,lines=[],palette={land:'#72865a',bank:'#9c9873',water:'#477b96'},meshes=[],instances=[],shared=new Map();
+ const a=(await import('./shelf.js?v=002')).restoreLandscape(registry,record),n=a.resolution,step=a.size/n,lines=[],palette={land:'#72865a',bank:'#9c9873',water:'#477b96'},meshes=[],instances=[],shared=new Map();
  const add=(artifact)=>{const v=[],pal={...artifact.palette};let triangles=0;for(const line of artifact.obj.split('\n')){const [op,...p]=line.trim().split(/\s+/);if(op==='v')v.push(p.map(Number));if(op==='f')triangles++;if(op==='usemtl'&&!pal[p[0]])pal[p[0]]='#a3afa6'}const bounds=v[0].map((_,i)=>[Math.min(...v.map(p=>p[i])),Math.max(...v.map(p=>p[i]))]);const m=R.parse({obj:artifact.obj,palette:pal,inspection:{triangles,bounds_m:bounds}});meshes.push(m);return m};
  const invoke=(id,version,cap,args)=>registry.invoke(id,version,cap,args);
  const target=s.w;
@@ -97,8 +98,8 @@ async function installLandscape(){
 window.riftLandscapeCamera=(id,cam)=>{const l=landscapeMeshes.get(id);return l?{...cam,center:[0,1,0],scale:Math.max(cam.scale,l.size*.55)}:cam};
 
 let catalogPromise;
-function getRiftCatalog(){return catalogPromise??=(async()=>{const m=await import('../../modules/catalog.js?v=convergence-004');return m.createCatalog({storage:localStorage})})().catch(e=>{catalogPromise=null;throw e})}
-async function refreshImports(){try{const all=await readShelf(),registry=await getRiftCatalog(),shelf=await import('./shelf.js?v=001');const result=shelf.classifyShelf(all,registry);imports=result.imports;landscapes=result.landscapes;perceptions=result.perceptions;landscapeIndex=perceptionIndex=importIndex=0;say(imports.length+' workshop compositions · '+result.rejected.length+' rejected records')}catch(e){say('Shelf: '+e.message)}}
+function getRiftCatalog(){return catalogPromise??=(async()=>{const m=await import('../../modules/catalog.js?v=convergence-008');return m.createCatalog({storage:localStorage})})().catch(e=>{catalogPromise=null;throw e})}
+async function refreshImports(){try{const all=await readShelf(),registry=await getRiftCatalog(),shelf=await import('./shelf.js?v=002');const result=shelf.classifyShelf(all,registry);imports=result.imports;landscapes=result.landscapes;perceptions=result.perceptions;const selected=bodyChoices()[bodyIndex]?.artifactId;savedBodies=result.bodies;if(selected){bodyIndex=bodyChoices().findIndex(g=>g.artifactId===selected);bodyVelocity.fill(0)}landscapeIndex=perceptionIndex=importIndex=0;say(imports.length+' workshop compositions · '+result.rejected.length+' rejected records')}catch(e){say('Shelf: '+e.message)}}
 
 function buildRows(){return [{label:'Landscape: '+(landscapes[landscapeIndex]?.name||'Refresh shelf'),run:()=>{if(landscapes.length)landscapeIndex=(landscapeIndex+1)%landscapes.length}},{label:'Install landscape',run:installLandscape},{label:'Clear landscape',run:()=>{const l=landscapeMeshes.get(s.w);if(l)for(const m of l.meshes)R.release(m);landscapeMeshes.delete(s.w);landscapeWorlds.delete(s.w)}},{label:'Look: '+(perceptions[perceptionIndex]?.name||'Refresh shelf'),run:()=>{if(perceptions.length){worldPerception.set(s.w,perceptions[perceptionIndex].payload);say('Applied '+perceptions[perceptionIndex].name);perceptionIndex=(perceptionIndex+1)%perceptions.length}}},{label:'Default look',run:()=>worldPerception.delete(s.w)},{label:'Refresh shelf',run:refreshImports},{label:imports[importIndex]?.name||'No artifact selected',run:()=>{if(imports.length)importIndex=(importIndex+1)%imports.length}},{label:'Place at player',run:()=>{const record=imports[importIndex];if(!record)return say('Refresh shelf first');try{importModel(record);placed.push({record,w:s.w,x:s.x,z:s.z,y:0,angle:0,scale:1});say('Placed '+record.name)}catch(e){say(e.message)}}},{label:'Remove last here',run:()=>{const i=placed.map(p=>p.w).lastIndexOf(s.w);if(i>=0)placed.splice(i,1)}}]}
 
@@ -163,7 +164,7 @@ function frame(now){if(canvasNotice&&now>=noticeUntil){canvasNotice='';dirty=tru
  if(window.RiftFactory?.active()){stopInput()}
  if(stick.id!==null){[dx,dz]=FormCamera.movement(stick.x,stick.z,yaw)}else if(keys.size){for(const k of keys){const [x,z]={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[k];const [mx,mz]=FormCamera.movement(x,z,yaw);dx+=mx;dz+=mz}}
  else if(destination){dx=destination[0]-s.x;dz=destination[1]-s.z;if(Math.hypot(dx,dz)<.06){destination=null;dx=dz=0}}
- const len=Math.hypot(dx,dz);if(bodyIndex>=0&&!destination){const prev=s;s=bodyModule.step(s,bodyVelocity,dx,dz,dt,bodyModule.founders[bodyIndex],W.move);const moved=Math.hypot(s.x-prev.x,s.z-prev.z);if(moved){walkTime+=dt*14;dirty=true;updateCoords();if(W.near(s)!==wasNear)refresh();if(now-saveAt>500){save();saveAt=now}}}else if(len){bodyVelocity.fill(0);const speed=stick.id!==null?2.5*dt*Math.min(1,len):Math.min(2.7*dt,keys.size?Infinity:len),prev=s;s=W.move(s,s.x+dx/len*speed,s.z+dz/len*speed);const moved=Math.hypot(s.x-prev.x,s.z-prev.z);if(moved<.0001&&!keys.size)destination=null;if(moved){walkTime+=dt*14;dirty=true;updateCoords();if(W.near(s)!==wasNear)refresh();if(now-saveAt>500){save();saveAt=now}}}
+ const len=Math.hypot(dx,dz);if(bodyIndex>=0&&!destination){const prev=s;s=bodyModule.step(s,bodyVelocity,dx,dz,dt,bodyChoices()[bodyIndex],W.move);const moved=Math.hypot(s.x-prev.x,s.z-prev.z);if(moved){walkTime+=dt*14;dirty=true;updateCoords();if(W.near(s)!==wasNear)refresh();if(now-saveAt>500){save();saveAt=now}}}else if(len){bodyVelocity.fill(0);const speed=stick.id!==null?2.5*dt*Math.min(1,len):Math.min(2.7*dt,keys.size?Infinity:len),prev=s;s=W.move(s,s.x+dx/len*speed,s.z+dz/len*speed);const moved=Math.hypot(s.x-prev.x,s.z-prev.z);if(moved<.0001&&!keys.size)destination=null;if(moved){walkTime+=dt*14;dirty=true;updateCoords();if(W.near(s)!==wasNear)refresh();if(now-saveAt>500){save();saveAt=now}}}
  window.RiftPortalUI?.tick(dt);
  if(dirty){dirty=false;try{render()}catch(e){say('Render error: '+e.message);return}}requestAnimationFrame(frame)
 }
