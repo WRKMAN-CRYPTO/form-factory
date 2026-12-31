@@ -1,4 +1,4 @@
-import {registerGeology,registerGeologyBloodline} from './geology.js';
+import {registerGeology,registerGeologyBloodline} from './geology.js?v=014d';
 import {registerLocomotion} from './locomotion.js';
 import './registry.js';
 import './geometry.js';
