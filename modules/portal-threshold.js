@@ -7,7 +7,7 @@ export function detect(from,to,entries,armed=true){
   // A crossing is the front-to-back sweep of the thin opening plane.
   // Both endpoints use the room's negative-Z as the facing direction.
   const p=from.z-e.z,n=to.z-e.z;
-  if(p<.06||n>-.06||n>=p)continue;
+  if(p<=0||n>0||n>=p)continue;
   if(Math.abs(from.x-e.x)>e.width/2-.08||Math.abs(to.x-e.x)>e.width/2-.08)continue;
   return e;
  }
