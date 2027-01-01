@@ -159,6 +159,7 @@ function moveWorld(state,x,z){return cavernRefs.has(state.w)?cavern.move(state,x
 function portalLandingValid(w,x,z){if(cavernRefs.has(w))return cavern.allowed(x,z);return Math.abs(x)<=3.48&&Math.abs(z)<=2.72&&Math.hypot(...[x,z])>=0&&!(Math.abs(x)<W.anchor(s).genome.width/2+.23&&Math.abs(z)<W.anchor(s).genome.depth/2+.23)}
 function traversePlayer(e,automatic=false){const land=threshold.landing(e,null,(x,z)=>portalLandingValid(e.to,x,z));if(!land){say('Portal exit blocked in W'+e.to+'; move the destination opening to open floor.');return false}const previous=s.w,velocity=bodyVelocity.slice();s={...W.phase(s,e.to),...land,heading:s.heading};onPhase('Portal passage · W'+previous+' → W'+s.w);if(automatic&&bodyIndex>=0)bodyVelocity.splice(0,2,...velocity);return true}
 window.riftPortalTraverse=traversePlayer;
+window.riftPortalDetect=(from,to,entries,armed)=>threshold.detect(from,to,entries,armed);
 window.riftPortalApproach=e=>threshold.approachPoint(e,(x,z)=>portalLandingValid(e.w,x,z));
 let cavernBusy=false;
 async function installCavern(recipe,target=s.w,restoring=false){
