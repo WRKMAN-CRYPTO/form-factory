@@ -1,0 +1,9 @@
+# Rift 017 — Builder's Hands
+
+Open Transform from the ability menu, then tap a placed artifact (or use the object navigator). The bottom-right dock directly selects Move, Rotate or Scale. Drag the coloured, labelled axis grips; rotation rings are world axes, scaling grips are local axes, and XYZ scales uniformly. Move and rotate world axes follow the existing universal transform contract. Fine slows the drag to one fifth speed and retains the 016 precise step increments. Duplicate copies exactly in place, assigns a new ID and selects it; drag it away to distinguish it from the original. Portals remain controlled by their existing ability.
+
+Handles are projected at the object's existing origin, in CSS pixels. Camera-aligned translation/scaling axes use a dotted label and a synthetic drag direction; numerical adjustments remain available when the origin/grip is off-screen or difficult to reach. Rotation uses the tangent at the initial grip, not a full circular gesture. No snapping, multi-selection or portal gizmos in this build. Dragging exclusively owns input until release/cancel/interruption; portal simulation pauses during the drag and resumes after release. The last applied preview is committed on cancel or interruption.
+
+No new save keys or schema migration. The same artifact ID is reused; the new instance has its own position, orientation and size. Existing 016 world/body/portal/environment records retain the same serialization. No dependency or renderer changes.
+
+Regression command: `node --test modules/*.test.mjs`. The handle tests cover all six camera projections, screen-space hit targets, precision, scale bounds, duplicate isolation, mocked actual Rift pointer handlers and exact checkpoint serialization. Device/browser interaction remains a separate acceptance test.
