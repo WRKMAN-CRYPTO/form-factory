@@ -24,6 +24,12 @@ export function normalize(raw){
 }
 export const create=()=>normalize({schema:VERSION,instances:[]});
 export const add=(s,i)=>normalize({...s,instances:[...s.instances,i]});
+// A clone shares its immutable artifact reference, never its mutable transform arrays.
+export function duplicate(s,id,newId){
+ const source=s.instances.find(i=>i.id===id);
+ if(!source)throw Error('Unknown instance');
+ return add(s,{...source,id:newId});
+}
 export function update(s,id,patch){
  if(!s.instances.some(i=>i.id===id))throw Error('Unknown instance');
  if('id' in patch||'artifactId' in patch)throw Error('Identity is immutable');
