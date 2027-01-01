@@ -12,9 +12,10 @@ export function machine(){
  // One upstream cargo at a time; the sensor sees the entire destination volume.
  let b=items.find(b=>b.w===0&&b.status!=='queued');
  if(!b){b=items.find(b=>b.status==='queued');if(b)b.status='fall'}
+ const upstream=b;
  if(b){if(b.status==='waiting'&&open)b.status='fall';
  if(b.status==='fall'){let y=b.p[1]+b.v[1]*dt-4.905*dt*dt;if(!open&&y<=.12){b.p=[0,.12,0];b.v=[0,0,0];b.status='waiting'}else if(open){Object.assign(b,advance(b,dt,A,B,G));}else{b.p[1]=y;b.v[1]-=9.81*dt}}}
- for(let b of items){if(b.w!==1)continue;if(b.status==='landed'){b.age+=dt;continue}Object.assign(b,advance(b,dt,A,B,G));if(b.p[1]<=.12){b.p[1]=.12;b.v=[0,0,0];b.status='landed';b.age=0}}
+ for(let b of items){if(b.w!==1||b===upstream)continue;if(b.status==='landed'){b.age+=dt;continue}Object.assign(b,advance(b,dt,A,B,G));if(b.p[1]<=.12){b.p[1]=.12;b.v=[0,0,0];b.status='landed';b.age=0}}
  peak=Math.max(peak,items.filter(b=>b.w===1).length);
  if(auto&&items.some(b=>b.status==='landed'&&b.age>=1.2))clear()
  }
