@@ -1,7 +1,7 @@
 'use strict';
-const BUILD='016', loadedVersions={};
+const BUILD='017', loadedVersions={};
 async function trackedImport(name,url){const m=await import(url);loadedVersions[name]=m.VERSION||'unidentified';return m}
-function buildStatus(){return ['FORM '+BUILD,'Camera '+(FormCamera.VERSION||'unidentified'),'Input '+(FormInput.VERSION||'unidentified'),...['Body','Selection','Shelf','Catalog'].map(k=>k+' '+(loadedVersions[k]||'not loaded'))].join(' · ')}
+function buildStatus(){return ['FORM '+BUILD,'Camera '+(FormCamera.VERSION||'unidentified'),'Input '+(FormInput.VERSION||'unidentified'),...['Body','Selection','Shelf','Catalog','Spatial','Handles'].map(k=>k+' '+(loadedVersions[k]||'not loaded'))].join(' · ')}
 const W=WWorld,S=StudioScene,$=id=>document.getElementById(id),canvas=$('view'),KEY='form-w-gray-001';
 let s=W.create(),draft=null,destination=null,keys=new Set(),R,rooms,parts,modelCache=new Map(),last=0,dirty=true,head=0,walkTime=0,spread=.50,saveAt=0,wasNear=null;
 let bodyVelocity=[0,0],bodyModule=null,bodyIndex=-1,bodyLoading=false,savedBodies=[],bodyIdentity=null,bodyRestoring=false;
@@ -12,7 +12,7 @@ let activeStore=null,activeReady=false,activeBody={kind:'classic'},activeStatus=
 const ACTIVE_KEY='rift-w-gray-001';
 function validBody(ref){return ref&& (ref.kind==='classic'||(['founder','artifact'].includes(ref.kind)&&typeof ref.id==='string'&&ref.id.length>0))}
 async function bootStep(label,work){window.bootTrace?.(label);let timer;try{return await Promise.race([Promise.resolve().then(work),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+' timed out after 15s')),15000)})])}finally{clearTimeout(timer)}}
-async function loadActive(){window.bootTrace?.('loading spatial');spatial=await trackedImport('Spatial','../../modules/spatial-composition.js?v=016');composition=spatial.create();cavern=await import('../../modules/cavern-spatial.js?v=015b');window.bootTrace?.('opening active store');const m=await bootStep('importing persistence',()=>import('../../modules/persistence.js?v=012b'));activeStore=await bootStep('IndexedDB open',()=>m.openPersistence(indexedDB,msg=>{if(!activeReady)window.bootTrace?.(msg)}));let portalRecord;const raw=await bootStep('IndexedDB checkpoint read',()=>activeStore.read(ACTIVE_KEY));if(raw!==undefined){const record=JSON.parse(raw);if(record.schema!=='rift-state-001'||!validBody(record.body))throw Error('Invalid active state');s=W.normalize(record.world,record.environment?.caverns?.some(e=>e[0]===record.world.w)?cavern.safePosition:undefined);activeBody=record.body;if(record.composition!==undefined)composition=spatial.normalize(record.composition);restoreEnvironmentRefs(record.environment);portalRecord=record.portals;activeStatus='restored IndexedDB'}else{const legacy=localStorage.getItem(BODY_KEY);if(legacy!==null){const ref=JSON.parse(legacy);if(!validBody(ref))throw Error('Invalid legacy body');activeBody=ref}if(worldRestore!=='PASS'&&worldRestore!=='missing')throw Error('Legacy world invalid');activeStatus='migrating legacy'}window.bootTrace?.('restoring portals');if(!window.RiftPortalUI)throw Error('Portal UI not loaded');window.RiftPortalUI.restore(portalRecord);window.bootTrace?.('restoring body');await bootStep('restoring body',()=>restoreBody());activeReady=true;try{await bootStep('checkpoint write and readback',()=>save())}catch(e){activeReady=false;throw e}}
+async function loadActive(){window.bootTrace?.('loading spatial');spatial=await trackedImport('Spatial','../../modules/spatial-composition.js?v=017');composition=spatial.create();handles=await trackedImport('Handles','../../modules/transform-handles.js?v=017');cavern=await import('../../modules/cavern-spatial.js?v=015b');window.bootTrace?.('opening active store');const m=await bootStep('importing persistence',()=>import('../../modules/persistence.js?v=012b'));activeStore=await bootStep('IndexedDB open',()=>m.openPersistence(indexedDB,msg=>{if(!activeReady)window.bootTrace?.(msg)}));let portalRecord;const raw=await bootStep('IndexedDB checkpoint read',()=>activeStore.read(ACTIVE_KEY));if(raw!==undefined){const record=JSON.parse(raw);if(record.schema!=='rift-state-001'||!validBody(record.body))throw Error('Invalid active state');s=W.normalize(record.world,record.environment?.caverns?.some(e=>e[0]===record.world.w)?cavern.safePosition:undefined);activeBody=record.body;if(record.composition!==undefined)composition=spatial.normalize(record.composition);restoreEnvironmentRefs(record.environment);portalRecord=record.portals;activeStatus='restored IndexedDB'}else{const legacy=localStorage.getItem(BODY_KEY);if(legacy!==null){const ref=JSON.parse(legacy);if(!validBody(ref))throw Error('Invalid legacy body');activeBody=ref}if(worldRestore!=='PASS'&&worldRestore!=='missing')throw Error('Legacy world invalid');activeStatus='migrating legacy'}window.bootTrace?.('restoring portals');if(!window.RiftPortalUI)throw Error('Portal UI not loaded');window.RiftPortalUI.restore(portalRecord);window.bootTrace?.('restoring body');await bootStep('restoring body',()=>restoreBody());activeReady=true;try{await bootStep('checkpoint write and readback',()=>save())}catch(e){activeReady=false;throw e}}
 function activeInfo(){say('IndexedDB '+activeStatus+' · Body '+brief(JSON.stringify(activeBody))+' · W'+s.w+' x'+s.x.toFixed(2)+' z'+s.z.toFixed(2)+' · Pending '+activePending+' · Legacy records retained');noticeUntil=performance.now()+60000}
 
 function storageRead(key){try{return localStorage.getItem(key)}catch(e){return 'ERROR '+e.name+': '+e.message}}
@@ -59,11 +59,11 @@ function bodyName(){return bodyIndex<0?'Classic':bodyChoices()[bodyIndex]?.name|
 let yaw=.60,pitch=.67,camMode='Isometric',input=FormInput.create(),stick=input.stick,skipTap=new Set();
 const cameraModes=Object.keys(FormCamera.riftPresets);
 function selectCamera(n){camMode=n;({yaw,pitch}=FormCamera.riftPresets[n]);stopInput();dirty=true}
-function stopInput(){bodyVelocity.fill(0);input.reset();keys.clear();destination=null;dirty=true}
+function stopInput(){finishHandle();bodyVelocity.fill(0);input.reset();keys.clear();destination=null;dirty=true}
 function stickUpdate(e){const b=canvas.getBoundingClientRect();input.updateStick(e.pointerId,(e.clientX-b.left-57)/40,(e.clientY-b.top-(canvas.clientHeight-62))/40);dirty=true}
-function releaseInput(e){if(input.release(e.pointerId)){dirty=true;save()}}
-canvas.addEventListener('pointerdown',e=>{skipTap.delete(e.pointerId);const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(stick.id===null&&Math.hypot(x-57,y-(canvas.clientHeight-62))<=55&&!window.RiftFactory?.active()){if(!input.claimStick(e.pointerId))return;skipTap.add(e.pointerId);destination=null;stickUpdate(e);try{canvas.setPointerCapture(e.pointerId)}catch{}return}if(x<abilityLayout().x&&y>100&&!window.RiftFactory?.active()&&!input.look){if(!input.claimLook(e.pointerId,x,y))return;try{canvas.setPointerCapture(e.pointerId)}catch{}}});
-canvas.addEventListener('pointermove',e=>{if(e.buttons===0){releaseInput(e);return}if(e.pointerId===stick.id){stickUpdate(e);return}if(input.look?.id!==e.pointerId)return;const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(!skipTap.has(e.pointerId)&&Math.hypot(x-input.look.x,y-input.look.y)<7)return;skipTap.add(e.pointerId);({yaw,pitch}=FormCamera.look(camMode,yaw,pitch,x-input.look.x,y-input.look.y));input.updateLook(e.pointerId,x,y);dirty=true});
+function releaseInput(e){if(handleDrag){skipTap.add(e.pointerId);if(handleDrag.pointerId===e.pointerId){if(e.type==='pointerup')moveHandle(e);finishHandle()}}if(input.release(e.pointerId)){dirty=true;save()}}
+canvas.addEventListener('pointerdown',e=>{skipTap.delete(e.pointerId);const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(claimHandle(e,x,y))return;if(equipped==='Transform'&&!abilityOpen&&!serviceOpen&&transformUIHit(x,y))return;if(stick.id===null&&Math.hypot(x-57,y-(canvas.clientHeight-62))<=55&&!window.RiftFactory?.active()){if(!input.claimStick(e.pointerId))return;skipTap.add(e.pointerId);destination=null;stickUpdate(e);try{canvas.setPointerCapture(e.pointerId)}catch{}return}if(x<abilityLayout().x&&y>100&&!window.RiftFactory?.active()&&!input.look){if(!input.claimLook(e.pointerId,x,y))return;try{canvas.setPointerCapture(e.pointerId)}catch{}}});
+canvas.addEventListener('pointermove',e=>{if(handleDrag){moveHandle(e);return}if(e.buttons===0){releaseInput(e);return}if(e.pointerId===stick.id){stickUpdate(e);return}if(input.look?.id!==e.pointerId)return;const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(!skipTap.has(e.pointerId)&&Math.hypot(x-input.look.x,y-input.look.y)<7)return;skipTap.add(e.pointerId);({yaw,pitch}=FormCamera.look(camMode,yaw,pitch,x-input.look.x,y-input.look.y));input.updateLook(e.pointerId,x,y);dirty=true});
 for(const type of ['pointerup','pointercancel'])window.addEventListener(type,releaseInput,true);
 canvas.addEventListener('lostpointercapture',releaseInput);
 window.addEventListener('touchend',e=>{if(!e.touches.length){input.reset();keys.clear();destination=null;dirty=true}},{capture:true,passive:true});
@@ -108,16 +108,16 @@ $('export').onclick=()=>{if(!s.receipt)return;const a=document.createElement('a'
 $('reset').onclick=()=>{if(!confirm('Reset this local W experiment?'))return;window.RiftPortalUI?.reset();s=W.create();composition=spatial.create();selectedInstance=null;for(const c of cavernMeshes.values())R.release(c.mesh);cavernMeshes.clear();cavernRefs.clear();for(const l of landscapeMeshes.values())for(const m of l.meshes)R.release(m);landscapeMeshes.clear();landscapeWorlds.clear();worldPerception.clear();perceptionRefs.clear();onPhase('Local lab reset.')};
 const screenVectors={up:[-Math.sin(yaw),-Math.cos(yaw)],down:[Math.sin(yaw),Math.cos(yaw)],left:[-Math.cos(yaw),Math.sin(yaw)],right:[Math.cos(yaw),-Math.sin(yaw)]};
 const mapping={ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right'};
-document.addEventListener('keydown',e=>{if(['INPUT','BUTTON','SELECT'].includes(e.target.tagName)&&!e.key.startsWith('Arrow'))return;if(mapping[e.key]){e.preventDefault();keys.add(mapping[e.key]);destination=null}if(['1','2','3'].includes(e.key))phase(+e.key-1)});
+document.addEventListener('keydown',e=>{if(handleDrag)return;if(['INPUT','BUTTON','SELECT'].includes(e.target.tagName)&&!e.key.startsWith('Arrow'))return;if(mapping[e.key]){e.preventDefault();keys.add(mapping[e.key]);destination=null}if(['1','2','3'].includes(e.key))phase(+e.key-1)});
 document.querySelector('.stage').addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();destination=null;save()}});
 document.addEventListener('keyup',e=>{if(mapping[e.key])keys.delete(mapping[e.key])});window.addEventListener('blur',()=>{keys.clear();destination=null;save()});
-for(const b of document.querySelectorAll('[data-dir]')){const d=b.dataset.dir;b.onpointerdown=e=>{e.preventDefault();if(window.RiftFactory?.active())return;b.setPointerCapture(e.pointerId);destination=null;keys.add(d);const [dx,dz]=screenVectors[d];s=W.move(s,s.x+dx*.10,s.z+dz*.10);dirty=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{keys.delete(d);save()}}
+for(const b of document.querySelectorAll('[data-dir]')){const d=b.dataset.dir;b.onpointerdown=e=>{e.preventDefault();if(handleDrag||window.RiftFactory?.active())return;b.setPointerCapture(e.pointerId);destination=null;keys.add(d);const [dx,dz]=screenVectors[d];s=W.move(s,s.x+dx*.10,s.z+dz*.10);dirty=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{keys.delete(d);save()}}
 
  // Canvas-native ability selector. Selection only; ability dispatch is a later layer.
  
 // Read the same origin's workshop shelf without altering its records.
 let perceptions=[],worldPerception=new Map(),perceptionRefs=new Map(),perceptionIndex=0;
-let imports=[],importIndex=0,spatial=null,composition=null,importMeshes=new Map();
+let imports=[],importIndex=0,spatial=null,handles=null,composition=null,importMeshes=new Map();
 function readShelf(){return new Promise((resolve,reject)=>{const q=indexedDB.open('form-artifact-library',1);q.onupgradeneeded=()=>q.result.createObjectStore('artifacts',{keyPath:'id'});q.onerror=()=>reject(q.error);q.onsuccess=()=>{const db=q.result,tx=db.transaction('artifacts','readonly'),req=tx.objectStore('artifacts').getAll();tx.oncomplete=()=>{db.close();resolve(req.result)};tx.onabort=()=>{db.close();reject(tx.error)}}})}
 function importModel(record){if(importMeshes.has(record.id))return importMeshes.get(record.id);const p=record.payload,raw=p.geometry.artifact.obj,lines=[],palette={},profiles=Object.create(null),verts=[];let region='default',triangles=0;const color=q=>'#'+['red','green','blue'].map(k=>Math.round(Math.max(0,Math.min(1,q[k]))*255).toString(16).padStart(2,'0')).join('');
  const set=()=>{profiles[region]=Object.hasOwn(p.regions||{},region)?p.regions[region]:p.material.profile;palette[region]=color(profiles[region]);lines.push('usemtl '+region)};set();
@@ -195,6 +195,7 @@ const abilityNames=['Move','Grab','Throw','Portal','Phase','Interact','Build','T
  let equipped='Move',abilityOpen=false;
  let selectedInstance=null,transformMode='translate',transformAxis='x',transformFine=false;
  const transformModes=['translate','rotate','scale'];
+ let handleDrag=null,paintedHandles=[],paintedInstance=null;
  function placedHere(){return spatial.atWorld(composition,s.w)}
  function selectedObject(){return placedHere().find(o=>o.id===selectedInstance)}
  function selectAdjacent(f){const rows=placedHere();if(!rows.length){selectedInstance=null;return}const i=rows.findIndex(o=>o.id===selectedInstance);selectedInstance=rows[(i<0?(f<.5?rows.length-1:0):(i+(f<.5?-1:1)+rows.length)%rows.length)].id;dirty=true}
@@ -206,12 +207,59 @@ const abilityNames=['Move','Grab','Throw','Portal','Phase','Interact','Build','T
   return [
    {label:o?(record?.name||'Missing artifact'):'Tap a placed object',run:()=>{},active:!!o},
    {label:'◀ Object '+(o?placedHere().findIndex(i=>i.id===o.id)+1:'–')+'/'+placedHere().length+' ▶',run:selectAdjacent},
-   {label:({translate:'Translate',rotate:'Rotate',scale:'Scale'})[m]+' ▾',run:()=>{transformMode=transformModes[(transformModes.indexOf(m)+1)%3];if(transformMode!=='scale'&&transformAxis==='all')transformAxis='x'}},
+   {segments:['Move','Rotate','Scale'],selected:transformModes.indexOf(m),run:f=>{transformMode=transformModes[Math.min(2,Math.floor(f*3))];if(transformMode!=='scale'&&transformAxis==='all')transformAxis='x'}},
    {label:'Axis '+(a==='all'?'XYZ':a.toUpperCase())+' ▾'+(value?' · '+value:''),run:()=>{const axes=m==='scale'?['x','y','z','all']:['x','y','z'];transformAxis=axes[(axes.indexOf(a)+1)%axes.length]}},
    {label:(transformFine?'Fine':'Coarse')+' · '+stepText,run:()=>transformFine=!transformFine},
-   {label:'−     |     +',split:true,run:f=>{if(!o||!record)return say('Select a loaded artifact first');try{composition=spatial.transform(composition,o.id,m,a,m==='scale'?(f<.5?1/step:step):(f<.5?-step:step));dirty=true;save().then(ok=>{if(!ok)say('Transform not saved: '+activeStatus)})}catch(e){say(e.message)}}}
+   {label:'−     |     +',split:true,run:f=>{if(!o||!record)return say('Select a loaded artifact first');try{composition=spatial.transform(composition,o.id,m,a,m==='scale'?(f<.5?1/step:step):(f<.5?-step:step));dirty=true;save().then(ok=>{if(!ok)say('Transform not saved: '+activeStatus)})}catch(e){say(e.message)}}},
+   {label:'Duplicate',run:duplicateSelected}
   ]
  }
+ function duplicateSelected(){
+  const o=selectedObject();if(!o)return say('Select an object to duplicate');
+  try{const id=crypto.randomUUID();composition=spatial.duplicate(composition,o.id,id);selectedInstance=id;dirty=true;
+   save().then(ok=>say(ok?'Duplicate saved · drag to separate':'Duplicate not saved: '+activeStatus))
+  }catch(e){say(e.message)}
+ }
+ function claimHandle(e,x,y){
+  if(handleDrag){skipTap.add(e.pointerId);try{canvas.setPointerCapture(e.pointerId)}catch{}return true}
+  if(!handles||equipped!=='Transform'||abilityOpen||serviceOpen||window.RiftFactory?.active())return false;
+  const l=abilityLayout();
+  if(transformUIHit(x,y)||(x>=l.x&&x<=l.x+l.w&&y<=l.y+l.h)||y<70||Math.hypot(x-57,y-(canvas.clientHeight-62))<=55)return false;
+  const o=selectedObject(),h=o&&o.id===paintedInstance&&handles.hit(paintedHandles.filter(h=>h.mode===transformMode),[x,y]);if(!h)return false;
+  // Retire existing movement pointers and prevent their eventual releases becoming taps.
+  for(const id of [stick.id,input.look?.id])if(id!=null)skipTap.add(id);
+  stopInput();skipTap.add(e.pointerId);transformAxis=h.axis;handleDrag=handles.begin(e.pointerId,h,[x,y],o,transformFine);
+  try{canvas.setPointerCapture(e.pointerId)}catch{}dirty=true;return true;
+ }
+ function moveHandle(e){
+  const d=handleDrag;if(!d||d.pointerId!==e.pointerId)return;
+  const b=canvas.getBoundingClientRect(),p=[e.clientX-b.left,e.clientY-b.top];
+  if(!d.changed&&Math.hypot(p[0]-d.position[0],p[1]-d.position[1])<2)return;
+  if(!composition.instances.some(i=>i.id===d.object.id))return;
+  try{const h=d.handle,result=spatial.transform({schema:spatial.VERSION,instances:[d.object]},d.object.id,h.mode,h.axis,handles.delta(d,p)).instances[0];
+   const patch=h.mode==='translate'?{[h.axis]:result[h.axis]}:h.mode==='rotate'?{q:result.q}:{size:result.size};
+   composition=spatial.update(composition,d.object.id,patch);d.changed=true;dirty=true;
+  }catch(e){say(e.message)}
+ }
+ function finishHandle(){
+  const d=handleDrag;if(!d)return;handleDrag=null;dirty=true;
+  if(d.changed)save().then(ok=>{if(!ok)say('Transform not saved: '+activeStatus)});
+ }
+ function paintHandles(ctx){
+  paintedHandles=[];paintedInstance=null;
+  if(!handles||equipped!=='Transform'||abilityOpen||serviceOpen||window.RiftFactory?.active())return;
+  const o=selectedObject();if(!o||!imports.some(r=>r.id===o.artifactId))return;
+  const w=canvas.clientWidth,h=canvas.clientHeight;paintedInstance=o.id;
+  paintedHandles=handles.layout(o,transformMode,p=>{const q=R.project(...p);return q.some(v=>!Number.isFinite(v)||Math.abs(v)>4)?null:[q[0]*w,q[1]*h]},w,h);
+  handles.paint(ctx,paintedHandles,handleDrag?.handle.axis);
+ }
+ // Keep the precision panel out of the central scene on narrow mobile screens.
+ function transformRects(){
+  const w=Math.min(330,canvas.clientWidth-124),x=canvas.clientWidth-w-8,h=Math.min(42,Math.max(30,Math.floor((canvas.clientHeight-118)/4)-3)),y=canvas.clientHeight-8-4*h-9,cw=(w-3)/2;
+  const cell=(r,c)=>({x:x+c*(cw+3),y:y+r*(h+3),w:cw,h});
+  return [cell(1,0),cell(1,1),{x,y,w,h},cell(2,0),cell(2,1),cell(3,0),cell(3,1)];
+ }
+ function transformUIHit(x,y){return transformRects().some(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)}
  function sceneCamera(w,h){const cam=camera(w,h);return cam.projection==='perspective'?cam:window.riftLandscapeCamera(s.w,cam)}
  function pickPlaced(px,py){
   const rows=placedHere(),ids=new Map(rows.map((o,i)=>[o.id,0x400000+i]));
@@ -241,15 +289,16 @@ function portalRows(){const ui=window.RiftPortalUI,p=ui?.placement(),e=ui?.selec
  function interactRows(){if(s.w===2&&window.RiftFactory?.active())return shipmentRows();if(cavernRefs.has(s.w))return [{label:'Cavern entrance',run:()=>{s={...s,x:cavern.center(3),z:3};stopInput();save()}}];if(!W.near(s))return [{label:'Approach table',run:()=>{const a=W.anchor(s);destination=[a.x||0,(a.z||0)+1.05]}}];const role=W.layer(s).role;if(role==='breed')return [{label:'Spread '+Math.round(spread*100)+'%  − / +',run:(fraction)=>{const input=$('spread');input.value=Math.max(+input.min,Math.min(+input.max,+input.value+(fraction<.5?-5:5)));input.oninput({target:input});say('Mutation spread '+input.value+'% · next brood')}},...(draft?[{label:'Candidate '+['A','B','C','D'][draft.selected],run:()=>{draft.selected=(draft.selected+1)%4;refresh()}},{label:'Breed again',run:()=>$('again').click()},{label:'Adopt selected',run:()=>$('adopt').click()},{label:'Discard draft',run:()=>$('cancel').click()}]:[{label:'Breed table',run:()=>$('breed').click()}])];if(role==='verify')return [{label:'Manufacture',run:()=>$('verify').click()},{label:'Export receipt',run:()=>$('export').click()},...shipmentRows()];return [{label:W.anchor(s).name,run:()=>say('Shared object · '+W.identity(s))}]}
  let serviceOpen=false;
  function serviceRows(){return [{label:'Camera: '+camMode,run:()=>selectCamera(cameraModes[(cameraModes.indexOf(camMode)+1)%cameraModes.length])},{label:'Body: '+bodyName(),run:cycleBody},{label:'Headquarters',run:()=>location.href=document.querySelector('header a').href},...(location.hostname==='wrkman-crypto.github.io'?[{label:'Open live Rift',run:()=>$('liveRift').click()}]:[]),{label:'Lab status',run:()=>say(buildStatus()+' · '+$('metrics').textContent+' · '+$('phases').textContent)},{label:'Active save',run:activeInfo},{label:'Environment status',run:()=>say(landscapeWorlds.size+' landscapes · '+landscapeMeshes.size+' loaded · '+perceptionRefs.size+' looks · '+worldPerception.size+' loaded · '+activeStatus)},{label:'Spatial status',run:()=>say(composition.instances.length+' instances · '+spatial.atWorld(composition,s.w).length+' here · '+composition.instances.filter(i=>!imports.some(r=>r.id===i.artifactId)).length+' missing artifacts · '+activeStatus)},{label:'Storage check',run:storageDiagnostics},{label:'Sort rocks',run:showInventory},{label:'Archive Red/Wave',run:archiveRocks},{label:'Reopen archive',run:inspectArchive},{label:'Export archive',run:exportArchive},{label:'Archive record',run:showArchiveRecord},{label:'Next record',run:nextArchiveRecord},{label:'Restore missing',run:restoreArchiveRecord},{label:'Reset lab',run:()=>$('reset').click()}]}
- function abilityPaint(ctx){paintSelection(ctx);paintJoystick(ctx);const {x,y,w,h}=abilityLayout();
+ function abilityPaint(ctx){paintSelection(ctx);paintHandles(ctx);paintJoystick(ctx);const {x,y,w,h}=abilityLayout();
  ctx.save();ctx.font='600 11px monospace';ctx.textBaseline='middle';ctx.textAlign='left';const stamp='FORM '+BUILD;const sw=Math.min(x-16,ctx.measureText(stamp).width+14);if(sw>0){ctx.fillStyle='#17282e';ctx.fillRect(10,51,sw,18);ctx.fillStyle='#e9e5d6';ctx.fillText(stamp,17,60,Math.max(1,sw-14))}ctx.restore();
- function item(label,yy,active,split=false){ctx.fillStyle=active?'#40594f':'#17282e';ctx.strokeStyle=active?'#b7d6ba':'#46565a';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(x,yy,w,h,8);ctx.fill();ctx.stroke();ctx.fillStyle='#e9e5d6';ctx.font='600 15px system-ui';ctx.textBaseline='middle';if(split){ctx.textAlign='center';ctx.fillText('−',x+w*.25,yy+h/2);ctx.fillText('+',x+w*.75,yy+h/2);ctx.beginPath();ctx.moveTo(x+w/2,yy+4);ctx.lineTo(x+w/2,yy+h-4);ctx.stroke();ctx.textAlign='left'}else ctx.fillText(label,x+12,yy+h/2,w-24)}
+ function item(label,yy,active,split=false,rect={x,y:yy,w,h}){const {x,w,h}=rect;yy=rect.y;ctx.fillStyle=active?'#40594f':'#17282e';ctx.strokeStyle=active?'#b7d6ba':'#46565a';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(x,yy,w,h,8);ctx.fill();ctx.stroke();ctx.fillStyle='#e9e5d6';ctx.font='600 15px system-ui';ctx.textBaseline='middle';if(split){ctx.textAlign='center';ctx.fillText('−',x+w*.25,yy+h/2);ctx.fillText('+',x+w*.75,yy+h/2);ctx.beginPath();ctx.moveTo(x+w/2,yy+4);ctx.lineTo(x+w/2,yy+h-4);ctx.stroke();ctx.textAlign='left'}else ctx.fillText(label,x+12,yy+h/2,w-24)}
  if(canvasNotice&&performance.now()<noticeUntil){const nw=Math.max(100,Math.min(300,canvas.clientWidth-178)),nx=12,ny=72;ctx.font='500 13px system-ui';ctx.textBaseline='middle';const words=canvasNotice.split(/\s+/),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>nw-24){lines.push(line);line=word}else line=next}if(line)lines.push(line);const nh=16+lines.length*18;ctx.fillStyle='#17282e';ctx.strokeStyle='#46565a';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(nx,ny,nw,nh,8);ctx.fill();ctx.stroke();ctx.fillStyle='#e9e5d6';lines.forEach((l,i)=>ctx.fillText(l,nx+12,ny+17+i*18,nw-24))}
  item(serviceOpen?'Rift ▴':'Rift ▾',12,false);
  if(serviceOpen){serviceRows().forEach((row,i)=>item(row.label,y+i*(h+3),false));return}
  item(equipped+(abilityOpen?'  ▴':'  ▾'),y,true);
  if(abilityOpen)abilityNames.forEach((name,i)=>item(name,y+h+4+i*(h+3),name===equipped));
- else if(equipped==='Transform'){transformRows().forEach((row,i)=>item(row.label,y+h+4+i*(h+3),row.active,row.split))}
+ else if(equipped==='Transform'){transformRows().forEach((row,i)=>{const r=transformRects()[i],{x,y:yy,w,h}=r;if(!row.segments){item(row.label,yy,row.active,row.split,r);return}
+   row.segments.forEach((label,j)=>{const sw=w/3,sx=x+j*sw;ctx.fillStyle=j===row.selected?'#40594f':'#17282e';ctx.strokeStyle=j===row.selected?'#b7d6ba':'#46565a';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(sx,yy,sw,h,5);ctx.fill();ctx.stroke();ctx.fillStyle='#e9e5d6';ctx.font='600 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,sx+sw/2,yy+h/2,sw-4)});ctx.textAlign='left'})}
  else if(equipped==='Build'){buildRows().forEach((row,i)=>item(row.label,y+h+4+i*(h+3),false))}
  else if(equipped==='Interact'){interactRows().forEach((row,i)=>item(row.label,y+h+4+i*(h+3),false))}
  else if(equipped==='Portal'){portalRows().forEach((row,i)=>item(row.label,y+h+4+i*(h+3),false))}
@@ -262,7 +311,7 @@ function portalRows(){const ui=window.RiftPortalUI,p=ui?.placement(),e=ui?.selec
  if(serviceOpen){const d=yy-y,i=Math.floor(d/(h+3)),rows=serviceRows();serviceOpen=false;if(inside&&d>=0&&i<rows.length&&d%(h+3)<h)rows[i].run();dirty=true;return true}
  if(inside&&yy>=y&&yy<=y+h){abilityOpen=!abilityOpen;phaseOpen=false;portalOpen=false;dirty=true;return true}
  if(abilityOpen){const d=yy-y-h-4,i=Math.floor(d/(h+3));if(inside&&d>=0&&i<abilityNames.length&&d%(h+3)<h){equipped=abilityNames[i];if(equipped==='Transform')stopInput();phaseOpen=equipped==='Phase';phasePage=0}abilityOpen=false;dirty=true;return true}
- if(equipped==='Transform'&&inside){const d=yy-y-h-4,i=Math.floor(d/(h+3)),rows=transformRows();if(d>=0&&i<rows.length&&d%(h+3)<h){rows[i].run((xx-x)/w);dirty=true;return true}}
+ if(equipped==='Transform'){const rects=transformRects(),i=rects.findIndex(r=>xx>=r.x&&xx<=r.x+r.w&&yy>=r.y&&yy<=r.y+r.h);if(i>=0){const r=rects[i];transformRows()[i].run((xx-r.x)/r.w);dirty=true;return true}}
  if(equipped==='Build'&&inside){const d=yy-y-h-4,i=Math.floor(d/(h+3)),rows=buildRows();if(d>=0&&i<rows.length&&d%(h+3)<h){rows[i].run();dirty=true;return true}}
  if(equipped==='Interact'&&inside){const d=yy-y-h-4,i=Math.floor(d/(h+3)),rows=interactRows();if(d>=0&&i<rows.length&&d%(h+3)<h){rows[i].run((xx-x)/w);dirty=true;return true}}
  if(equipped==='Portal'&&inside){const d=yy-y-h-4,i=Math.floor(d/(h+3)),rows=portalRows();if(d>=0&&i<rows.length&&d%(h+3)<h){rows[i].run();dirty=true;return true}}
@@ -295,6 +344,7 @@ function render(){const t=performance.now(),[w,h]=R.resize(),l=W.layer(s),viewCa
  window.RiftPortalUI?.previews();R.clear(w,h);R.view(0,0,w,h,viewCam,l.look);drawWorld(s.w);applyWorldPerception(s.w,w,h,viewCam,l.look,()=>drawWorld(s.w));window.RiftPortalUI?.draw(s.w);const n=R.finish();R.overlay(abilityPaint);$('metrics').textContent=n.tris.toLocaleString()+' tris · '+n.calls+' draws · '+(performance.now()-t).toFixed(1)+' ms CPU'}
 function frame(now){if(canvasNotice&&now>=noticeUntil){canvasNotice='';dirty=true}const dt=Math.min(.04,(now-last)/1000||0);last=now;let dx=0,dz=0;
  if(window.RiftFactory?.active()){stopInput()}
+ if(handleDrag){if(dirty){dirty=false;try{render()}catch(e){say('Render error: '+e.message)}}requestAnimationFrame(frame);return}
  if(stick.id!==null){[dx,dz]=FormCamera.movement(stick.x,stick.z,yaw)}else if(keys.size){for(const k of keys){const [x,z]={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[k];const [mx,mz]=FormCamera.movement(x,z,yaw);dx+=mx;dz+=mz}}
  else if(destination){dx=destination[0]-s.x;dz=destination[1]-s.z;if(Math.hypot(dx,dz)<.06){destination=null;dx=dz=0}}
  const len=Math.hypot(dx,dz);if(bodyIndex>=0&&!destination){const prev=s;s=bodyModule.step(s,bodyVelocity,dx,dz,dt,bodyChoices()[bodyIndex],moveWorld);const moved=Math.hypot(s.x-prev.x,s.z-prev.z);if(moved){walkTime+=dt*14;dirty=true;updateCoords();if(W.near(s)!==wasNear)refresh();if(now-saveAt>500){save();saveAt=now}}}else if(len){bodyVelocity.fill(0);const speed=stick.id!==null?2.5*dt*Math.min(1,len):Math.min(2.7*dt,keys.size?Infinity:len),prev=s;s=moveWorld(s,s.x+dx/len*speed,s.z+dz/len*speed);const moved=Math.hypot(s.x-prev.x,s.z-prev.z);if(moved<.0001&&!keys.size)destination=null;if(moved){walkTime+=dt*14;dirty=true;updateCoords();if(W.near(s)!==wasNear)refresh();if(now-saveAt>500){save();saveAt=now}}}
