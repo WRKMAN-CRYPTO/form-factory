@@ -30,7 +30,7 @@ function Renderer(canvas){
  const surfaceSource=surfaceOK?root.SurfaceShader.FRAGMENT.replace('varying vec3 vP,vN;','').replace('void main(){','void surfaceMain(){').replace('float rough=mix','if(bufferPass>1.5){gl_FragColor=vec4(n*.5+.5,clamp(gl_FragCoord.z*.5+.15,0.,.98));return;}if(bufferPass>.5){gl_FragColor=vec4(col,1.);return;}float rough=mix').replace('vec3 p=vP,n=normalize(vN);','vec3 p=local,n=normalize(normal);').replace('perturb(n,p,height*filterBump)','perturb(n,world,height*filterBump)').replace('uniform vec3 baseColor,lightDir,toward;','uniform vec3 baseColor,lightDir,toward;').replace('#extension GL_OES_standard_derivatives : enable',''):'';
  const program=gl.createProgram();
  gl.attachShader(program,shader(gl.VERTEX_SHADER,`
- attribute vec3 pos,nor,rgb;uniform vec4 instance,orientation;uniform vec3 pivot;uniform float rigid;uniform vec3 scale,center,right,up,toward;uniform float viewScale,aspect,yOffset,perspective,focal;uniform vec4 offAxis;uniform float asymmetric;
+ attribute vec3 pos,nor,rgb;uniform vec4 instance,orientation;uniform vec3 pivot;uniform float rigid;uniform vec3 scale,center,right,up,toward;uniform float viewScale,aspect,yOffset,perspective,focal;uniform vec4 offAxis;uniform vec2 offAxisDepth;uniform float asymmetric;
  varying vec3 color,world,normal,local;
  vec3 qrot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
  void main(){
@@ -41,17 +41,17 @@ function Renderer(canvas){
  if(rigid>.5){world=qrot(orientation,(pos-pivot)*scale)+vec3(instance.x,yOffset,instance.y);normal=normalize(qrot(orientation,n));}
  vec3 d=world-center;gl_Position=vec4(dot(d,right)/(viewScale*aspect),dot(d,up)/viewScale,-dot(d,toward)/30.,1.);
  if(perspective>.5){float z=-dot(d,toward);gl_Position=vec4(dot(d,right)*focal/aspect,dot(d,up)*focal,1.0010005*z-.10005,z);}
- if(asymmetric>.5){float z=-dot(d,toward);gl_Position=vec4(dot(d,right)*offAxis.x+z*offAxis.z,dot(d,up)*offAxis.y+z*offAxis.w,1.0010005*z-.10005,z);}
+ if(asymmetric>.5){float z=-dot(d,toward);gl_Position=vec4(dot(d,right)*offAxis.x+z*offAxis.z,dot(d,up)*offAxis.y+z*offAxis.w,offAxisDepth.x*z+offAxisDepth.y,z);}
  local=pos;color=rgb;
  }`));
  gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
  ${surfaceOK?'#extension GL_OES_standard_derivatives : enable':''}
- precision ${surfaceOK?'highp':'mediump'} float;varying vec3 color,world,normal,local;uniform vec3 lightTint,ambient,pickColor;uniform float mode,picking;uniform sampler2D portalImage;uniform float useSurface,bufferPass;uniform vec4 exitClip;uniform float clipEnabled;
+ precision ${surfaceOK?'highp':'mediump'} float;varying vec3 color,world,normal,local;uniform vec3 lightTint,ambient,pickColor;uniform float mode,picking;uniform sampler2D portalImage;uniform vec2 portalClip;uniform float useSurface,bufferPass;uniform vec4 exitClip;uniform float clipEnabled;
  ${surfaceSource}
  void main(){
  if(clipEnabled>.5&&dot(world,exitClip.xyz)<exitClip.w)discard;
  if(picking>.5){gl_FragColor=vec4(pickColor,1.);return;}
- if(mode>3.5){gl_FragColor=texture2D(portalImage,local.xy+vec2(.5));return;}
+ if(mode>3.5){gl_FragColor=any(greaterThan(abs(local.xy),portalClip*.5))?vec4(.105,.128,.124,1.):texture2D(portalImage,local.xy+vec2(.5));return;}
  if(mode>2.5){float d=length(local.xz);float a=(1.-smoothstep(.85,1.,d))*smoothstep(.71,.82,d);gl_FragColor=vec4(.91,.74,.39,a*.92);return;}
  if(mode>1.5){float d=dot(local.xz,local.xz);gl_FragColor=vec4(.055,.047,.04,.27*pow(max(0.,1.-d),2.));return;}
  ${surfaceOK?'if(useSurface>.5){surfaceMain();return;}':''}
@@ -62,7 +62,7 @@ function Renderer(canvas){
  col+=grain*color;gl_FragColor=vec4(clamp(col,0.,1.),1.);
  }`));
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
- const at=['pos','nor','rgb'].map(k=>gl.getAttribLocation(program,k)),u=Object.fromEntries(['offAxis','asymmetric','exitClip','clipEnabled','instance','scale','center','right','up','toward','viewScale','aspect','yOffset','perspective','focal','lightTint','ambient','pickColor','mode','picking','portalImage','orientation','pivot','rigid','useSurface','bufferPass','baseColor','lightDir','detail','structure','finish','floorMode','clay','colorOn','reliefOn','lightOn'].map(k=>[k,gl.getUniformLocation(program,k)]));
+ const at=['pos','nor','rgb'].map(k=>gl.getAttribLocation(program,k)),u=Object.fromEntries(['offAxis','offAxisDepth','asymmetric','exitClip','clipEnabled','instance','scale','center','right','up','toward','viewScale','aspect','yOffset','perspective','focal','lightTint','ambient','pickColor','mode','picking','portalImage','portalClip','orientation','pivot','rigid','useSurface','bufferPass','baseColor','lightDir','detail','structure','finish','floorMode','clay','colorOn','reliefOn','lightOn'].map(k=>[k,gl.getUniformLocation(program,k)]));
  const mesh=data=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);return{b,n:data.length/9}}
  function parse(m){let vs=[],d=[],c,region='default',runs=[];for(const line of m.obj.split('\n')){const [op,...p]=line.split(' ');if(op==='v')vs.push(p.map(Number));else if(op==='usemtl'){region=p[0];const hex=m.palette[region];c=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}else if(op==='f'){const [a,b,z]=p.map(i=>vs[Number(i)-1]),n=unit(cross(sub(b,a),sub(z,a)));const start=d.length/9,last=runs[runs.length-1];if(last?.region===region)last.count+=3;else runs.push({region,start,count:3});for(const v of [a,b,z])d.push(...v,...n,...c)}}if(d.length!==m.inspection.triangles*27||d.some(v=>!Number.isFinite(v)))throw Error('Invalid FORM triangle stream');return {...mesh(d),bounds:m.inspection.bounds_m,runs,profiles:m.profiles||null}}
  const disk=mesh([[-1,0,-1],[1,0,1],[1,0,-1],[-1,0,-1],[-1,0,1],[1,0,1]].flatMap(p=>[...p,0,1,0,0,0,0]));
@@ -70,19 +70,19 @@ function Renderer(canvas){
  function target(w=256,h=256){const t=gl.createTexture(),f=gl.createFramebuffer(),d=gl.createRenderbuffer();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Portal framebuffer incomplete');gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);return {t,f,d,w,h}}
  let currentTarget=null,gb=null;
  function bindTarget(t){currentTarget=t;gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,t?.f||null)}
- function aperture(t,p,pick=0){if(!pick){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.t);gl.uniform1i(u.portalImage,0)}const a=(p.angle||0)*Math.PI/180;draw(plane,{x:p.x+.035*Math.sin(a),y:p.y,z:p.z+.035*Math.cos(a),angle:p.angle||0,size:[p.width,p.height,1]},pick?0:4,pick);gl.bindTexture(gl.TEXTURE_2D,null)}
+ function aperture(t,p,pick=0){if(!pick){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.t);gl.uniform1i(u.portalImage,0);gl.uniform2fv(u.portalClip,t.clip||[1,1])}const a=(p.angle||0)*Math.PI/180,offset=p.offset??.035;draw(plane,{x:p.x+offset*Math.sin(a),y:p.y,z:p.z+offset*Math.cos(a),angle:p.angle||0,size:[p.width,p.height,1]},pick?0:4,pick);gl.bindTexture(gl.TEXTURE_2D,null)}
  function releaseTarget(t){gl.deleteTexture(t.t);gl.deleteFramebuffer(t.f);gl.deleteRenderbuffer(t.d)}
  function project(x,y,z){const c=camera,d=[x,y,z].map((v,i)=>v-c.center[i]);const depth=-dot(d,c.toward);if(c.perspective&&depth<=.05)return [-10,-10];const k=c.perspective?c.focal/depth:1/c.scale;return [.5+dot(d,c.right)*k/(2*c.aspect),.5-dot(d,c.up)*k/2]}
  let camera=null,calls=0,tris=0;
  function resize(){const r=Math.min(1.75,devicePixelRatio||1),w=Math.max(2,Math.round(canvas.clientWidth*r)),h=Math.max(2,Math.round(canvas.clientHeight*r));if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}return[w,h]}
  function clear(w,h){gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,w,h);gl.clearColor(.105,.128,.124,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);calls=tris=0}
  const colors={hearth:[[1.0,.80,.57],[.40,.43,.45]],day:[[.92,.98,1.0],[.48,.49,.50]],moon:[[.48,.69,.98],[.21,.28,.39]]};
- function view(x,y,w,h,cam,look='hearth',pick=false){gl.viewport(x,y,w,h);gl.scissor(x,y,w,h);gl.clearColor(pick?0:.105,pick?0:.128,pick?0:.124,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.disable(gl.DITHER);
+ function view(x,y,w,h,cam,look='hearth',pick=false){if(currentTarget)currentTarget.clip=null;gl.viewport(x,y,w,h);gl.scissor(x,y,w,h);gl.clearColor(pick?0:.105,pick?0:.128,pick?0:.124,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.disable(gl.DITHER);
  gl.uniform1f(u.asymmetric,0);gl.uniform1f(u.clipEnabled,0);
  const toward=cam.basis?.toward||[Math.sin(cam.yaw)*Math.cos(cam.pitch),Math.sin(cam.pitch),Math.cos(cam.yaw)*Math.cos(cam.pitch)],right=cam.basis?.right||[Math.cos(cam.yaw),0,-Math.sin(cam.yaw)],up=cam.basis?.up||unit(cross(toward,right));
  camera={center:cam.center,right,up,toward,scale:cam.scale,aspect:w/h,perspective:cam.projection==='perspective',focal:1/Math.tan((cam.fov||65)*Math.PI/360)};gl.uniform1f(u.perspective,camera.perspective?1:0);gl.uniform1f(u.focal,camera.focal);for(const k of ['center','right','up','toward'])gl.uniform3fv(u[k],camera[k]);gl.uniform1f(u.viewScale,cam.scale);gl.uniform1f(u.aspect,w/h);const c=colors[look]||colors.hearth;gl.uniform3fv(u.lightTint,c[0]);gl.uniform3fv(u.ambient,c[1]);gl.uniform1f(u.picking,pick?1:0);
  }
- function offAxisView(x,y,w,h,f,look='day'){view(x,y,w,h,{center:f.eye,yaw:0,pitch:0,scale:1,projection:'perspective'},look);const right=f.rightAxis.map(v=>-v),toward=f.forward.map(v=>-v),up=f.up;for(const [k,v] of Object.entries({right,toward,up}))gl.uniform3fv(u[k],v);const l=-f.right,r=-f.left,b=f.bottom,t=f.top;gl.uniform4f(u.offAxis,2*f.near/(r-l),2*f.near/(t-b),-(r+l)/(r-l),-(t+b)/(t-b));gl.uniform1f(u.asymmetric,1);gl.uniform4f(u.exitClip,...f.clipPlane.normal,dot(f.clipPlane.normal,f.clipPlane.origin));gl.uniform1f(u.clipEnabled,1);}
+ function offAxisView(x,y,w,h,f,look='day'){gl.enable(gl.SCISSOR_TEST);view(x,y,w,h,{center:f.eye,yaw:0,pitch:0,scale:1,projection:'perspective'},look);const right=f.rightAxis.map(v=>-v),toward=f.forward.map(v=>-v),up=f.up;for(const [k,v] of Object.entries({right,toward,up}))gl.uniform3fv(u[k],v);const l=-f.right,r=-f.left,b=f.bottom,t=f.top;gl.uniform4f(u.offAxis,2*f.near/(r-l),2*f.near/(t-b),-(r+l)/(r-l),-(t+b)/(t-b));gl.uniform2f(u.offAxisDepth,(f.far+f.near)/(f.far-f.near),-2*f.far*f.near/(f.far-f.near));gl.uniform1f(u.asymmetric,1);gl.uniform4f(u.exitClip,...f.clipPlane.normal,dot(f.clipPlane.normal,f.clipPlane.origin));gl.uniform1f(u.clipEnabled,1);if(currentTarget)currentTarget.clip=f.clip||null;}
  function draw(m,o={},mode=0,id=0){const angle=(o.angle||0)*Math.PI/180,scale=o.size||[o.scale||1,o.scale||1,o.scale||1];gl.uniform4f(u.instance,o.x||0,o.z||0,Math.cos(angle),Math.sin(angle));gl.uniform3fv(u.scale,scale);gl.uniform1f(u.yOffset,o.y||0);gl.uniform1f(u.mode,mode);gl.uniform1f(u.rigid,o.q?1:0);gl.uniform4fv(u.orientation,o.q||[0,0,0,1]);gl.uniform3fv(u.pivot,o.pivot||[0,0,0]);gl.uniform3f(u.pickColor,(id&255)/255,((id>>8)&255)/255,((id>>16)&255)/255);
  gl.bindBuffer(gl.ARRAY_BUFFER,m.b);at.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12)});
  if(mode>=2&&mode<4){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)}if(surfaceOK&&m.profiles&&mode===0&&!id){gl.uniform1f(u.useSurface,1);gl.uniform3fv(u.lightDir,[-.55,.79,.54]);for(const k of ['colorOn','reliefOn','lightOn'])gl.uniform1f(u[k],1);for(const k of ['floorMode','clay'])gl.uniform1f(u[k],0);for(const run of m.runs){const q=m.profiles[run.region];if(!q){gl.uniform1f(u.useSurface,0)}else{gl.uniform1f(u.useSurface,1);gl.uniform3fv(u.baseColor,[q.red,q.green,q.blue]);gl.uniform4fv(u.detail,[q.grain,q.grainScale,q.strata,q.layerScale]);gl.uniform4fv(u.structure,[q.fractures,q.veins,q.relief,q.roughness]);gl.uniform4fv(u.finish,[q.moss,q.mossScale,q.weathering,0])}gl.drawArrays(gl.TRIANGLES,run.start,run.count)}gl.uniform1f(u.useSurface,0)}else{gl.uniform1f(u.useSurface,0);gl.drawArrays(gl.TRIANGLES,0,m.n)}if(mode>=2&&mode<4){gl.depthMask(true);gl.disable(gl.BLEND)}calls++;tris+=m.n/3}
@@ -270,3 +270,4 @@ const quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(g
 }
 root.PortalRender={Renderer,roomModels};
 })(globalThis);
+
