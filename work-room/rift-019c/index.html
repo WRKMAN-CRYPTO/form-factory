@@ -1,0 +1,48 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>019c Optical Crop</title><style>body{margin:0;background:#202625}canvas{display:block;width:100vw;height:100dvh;touch-action:none}</style><canvas></canvas><script src="../passage-gray-004/portal-render.js?v=019c"></script><script type="module">
+import {frame} from '../../modules/aperture-passage.js';
+import {opticalPair} from '../../modules/aperture-optics.js?v=019c';
+const c=document.querySelector('canvas'),R=PortalRender.Renderer(c),target=R.target(512,512);
+function cube(col){const v=[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,.5,-.5],[-.5,.5,-.5],[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]],f=[[1,3,2],[1,4,3],[5,6,7],[5,7,8],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,4,8],[3,8,7],[4,1,5],[4,5,8]];return R.parse({obj:v.map(p=>'v '+p.join(' ')).join('\n')+'\nusemtl m\n'+f.map(p=>'f '+p.join(' ')).join('\n'),palette:{m:col},inspection:{triangles:12,bounds_m:[[-.5,.5],[-.5,.5],[-.5,.5]]}})}
+const floor=cube('#6c7666'),red=cube('#b45c49'),blue=cube('#4f8eae'),gold=cube('#c9a45d'),wall=cube('#827a69'),trim=cube('#b9a77f');
+
+
+
+let x=0,z=4,sw=2,sh=2,dw=2,dh=2,mode=0,drag=null;
+const presets=[[2,2,2,2,4],[3,.65,3,.65,4],[.65,3,.65,3,4],[.025,.05,2,2,.09],[2,2,.65,1.4,4]];
+function preset(i){[sw,sh,dw,dh,z]=presets[i];x=0;mode=0}
+const aperture=(x,w,h)=>frame([[x-w/2,-h/2,0],[x+w/2,-h/2,0],[x+w/2,h/2,0],[x-w/2,h/2,0]]);
+function box(m,x,y,z,size){R.draw(m,{x,y,z,size})}
+function room(o,t){box(floor,o,-1.7,3,[12,.3,10]);box(wall,o,0,8,[12,4,.3]);for(let i of [-1,1]){box(o?blue:red,o+i*2,-.2,2,[.45,2.5,.45]);box(trim,o+i*3,-.2,5,[.45,2.5,.45])}box(gold,o+Math.sin(t/800)*1.5,0,4,[.65,.65,.65]);for(let i=-3;i<=3;i++)box(trim,o+i,-1.51,4,[.025,.025,7])}
+function tick(t){
+ let [w,h]=R.resize(),a=aperture(0,sw,sh),b=aperture(12,dw,dh),m=opticalPair(a,b);
+ R.bindTarget(target);R.offAxisView(0,0,512,512,m.projection([x,0,z]));room(12,t);box(blue,12,0,6,[.8,.8,.2]);box(trim,12,0,5.86,[.1,.8,.08]);box(trim,12,0,5.86,[.8,.1,.08]);
+ // Red blocker behind the exit: must be clipped, even when eye is close.
+ box(red,12,0,-.04,[.6,.6,.02]);
+ R.bindTarget(null);R.clear(w,h);R.view(0,0,w,h,{center:[x,0,z],yaw:0,pitch:0,scale:1,projection:'perspective',fov:70},'day');
+ room(0,t);
+ const edge=Math.min(.06,sw*.15,sh*.15),depth=edge*2;
+ for(let i of [-1,1]){box(trim,i*(sw/2+edge),0,0,[edge*2,sh+edge*4,depth]);box(trim,0,i*(sh/2+edge),0,[sw+edge*4,edge*2,depth])}
+ R.aperture(target,{x:0,y:0,z:0,width:sw,height:sh,angle:0,offset:0});
+ R.finish();R.overlay((g,W,H)=>{
+ g.fillStyle='white';g.font='bold 15px system-ui';g.fillText('019c · OPTICAL CROP',10,22);
+ g.font='12px system-ui';g.fillText('Source '+sw.toFixed(3)+' × '+sh.toFixed(3)+' m',10,42);
+ g.fillText('Exit '+dw.toFixed(3)+' × '+dh.toFixed(3)+' m · eye '+z.toFixed(2)+' m',10,60);
+ g.fillText('Position or size: select tool, then drag',10,78);
+ ['Square','Wide','Tall','Keyhole','Exit crop','Observe','Source W','Source H','Exit W','Exit H'].forEach((s,i)=>{
+ const col=i%5,row=Math.floor(i/5),y=H-88+row*44;
+ g.fillStyle=i===mode+5?'#627d69':'#414a46';g.fillRect(col*W/5+2,y,W/5-4,40);
+ g.fillStyle='white';g.textAlign='center';g.fillText(s,(col+.5)*W/5,y+24,W/5-8);g.textAlign='left'});
+ });requestAnimationFrame(tick);
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+c.onpointerdown=e=>{
+ if(e.offsetY>c.clientHeight-88){let i=Math.min(4,Math.floor(e.offsetX/c.clientWidth*5));if(e.offsetY<c.clientHeight-44)preset(i);else mode=i;return}
+ drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)
+};
+c.onpointermove=e=>{
+ if(!drag)return;let dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY];
+ if(mode===0){x=clamp(x+dx*.002*Math.max(.1,z),-2.5,2.5);z=clamp(z*Math.exp(dy*.008),.055,7)}
+ else{let factor=Math.exp(dx*.008);if(mode===1)sw=clamp(sw*factor,.005,4);if(mode===2)sh=clamp(sh*factor,.005,3);if(mode===3)dw=clamp(dw*factor,.005,4);if(mode===4)dh=clamp(dh*factor,.005,3)}
+};
+c.onpointerup=c.onpointercancel=()=>drag=null;requestAnimationFrame(tick);
+</script>
