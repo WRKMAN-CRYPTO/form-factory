@@ -34,7 +34,7 @@ export function importLegacy(raw){
  for(const side of ['a','b']){
  const p=l[side],view=l.type==='view-only',q=view?(p.window||{}):{},n=(k,d,min,max)=>Number.isFinite(q[k])?Math.max(min,Math.min(max,q[k])):d;
  const key='legacy-'+l.id+side,other='legacy-'+l.id+(side==='a'?'b':'a');
- const width=n('width',1.26,.4,4),height=n('height',view?1.12:l.type==='two-way'?1.98:1.13,.3,3);
+ const width=n('width',1.26,q.optical===true?.005:.4,4),height=n('height',view?1.12:l.type==='two-way'?1.98:1.13,q.optical===true?.005:.3,3);
  const y=n('y',view?1.34:l.type==='two-way'?1.04:.88,.3,4);
  parents.push(instance({id:key,artifactId:'legacy-portal-frame',w:p.w,x:p.x+n('dx',0,-2,2),y,z:p.z+n('dz',0,-2,2),angle:n('angle',0,-360,360)}));
  apertures.push({id:key,parentId:key,destinationId:other,corners:[[-width/2,-height/2,0],[width/2,-height/2,0],[width/2,height/2,0],[-width/2,height/2,0]],enabled:true,permissions:{view:true,cargo:l.type==='two-way'||l.type==='one-way'&&side==='a',player:l.type==='two-way'}});
@@ -42,3 +42,4 @@ export function importLegacy(raw){
  const ledger=normalize({schema:SCHEMA,apertures});resolveAll(ledger,parents);
  return {ledger,parents,legacy:copy(raw)};
 }
+
